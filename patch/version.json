@@ -1,1 +1,1 @@
-{"version": "1.4.1", "notes": "Fix dead Host/Join button: no CDN dependency, join works while loading, room code shows instantly + auto-retry"}
+{"version": "1.4.2", "notes": "Bulletproof Host: instant join, no CDN, visible signaling status, baked-in fix"}

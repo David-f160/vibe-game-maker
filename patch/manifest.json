@@ -1,22 +1,22 @@
 {
-  "version": "1.4.1",
-  "notes": "Fix dead Host/Join button",
-  "publishedAt": "2026-12-24T07:19:49.773Z",
+  "version": "1.4.2",
+  "notes": "Bulletproof Host v1.4.2: instant join, no CDN anywhere, visible signaling, stale-patch shadow fix",
+  "publishedAt": "2026-12-24T07:38:16.146Z",
   "files": {
     "game.js": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/game.js",
-      "sha256": "235f332db7739a4d7deaef0464c1b5bd88b6841e25d588ad379158f409cfb596",
-      "bytes": 49449
+      "sha256": "bd6ca11008285d1ad8ac71ccb5da8fd6e9a13852cba82d309377ca6ddb53ecea",
+      "bytes": 50732
     },
     "index.html": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/index.html",
-      "sha256": "7e21a6a743006ac62eea5628536d3fcf34ca1cb002825ff87d8505fe1bffdc54",
-      "bytes": 95185
+      "sha256": "dfe9326a99b5a2a6e3a612ec7ae8725f6ee13fb58a1c8c7d5a8caed9c3f6dabb",
+      "bytes": 96599
     },
     "version.json": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/version.json",
-      "sha256": "9c3c73732c8be6f77646d2f9b139502a39e11728ea2a30ca6675b0827594d0be",
-      "bytes": 143
+      "sha256": "b8cbfa6d0e44dead427c23fb890b5400bbad1cf593dbf9f7bd764786fc8d5782",
+      "bytes": 111
     }
   }
 }

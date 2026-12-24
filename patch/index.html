@@ -33,17 +33,17 @@ button{cursor:pointer}button:hover{background:#2a3370}button.on{background:#ff9f
 </style></head><body>
 <div id="app"></div>
 <div id="join"><div class="card">
-<h1>🎮 Vibe Game Maker</h1>
+<h1>🎮 Vibe Game Maker</h1><div id="joinver" style="display:inline-block;background:#1dd1a1;color:#111;font-weight:900;font-size:20px;padding:4px 16px;border-radius:999px;margin:4px 0">v1.4.2</div>
 <p>Make a game together. Prompt a world, place shapes, collect gems.<br>
 PC: WASD + drag mouse. Quest: tap <b>Enter VR</b>.</p>
 <input id="name" placeholder="Your name" maxlength="24">
 <input id="roomcode" placeholder="Room code (friend gave you) — blank = host" maxlength="8" style="text-transform:uppercase">
 <p class="small">🌐 Internet play: host gets a short code, friend types it — no IP, no port forwarding, works from Arizona 😭</p>
-<button id="joinbtn">🎮 Host / Join vibe</button>
+<button type="button" id="joinbtn">🎮 Host / Join vibe</button>
 <p class="small" id="joinnote"></p>
 </div></div>
 <div class="panel" id="top">
-<b>🎮 Vibe</b><span id="ver" class="small" title="Game version — live patches update this without reinstalling">v…</span>
+<b>🎮 Vibe</b><span id="ver" style="background:#1dd1a1;color:#111;font-weight:900;font-size:17px;padding:3px 12px;border-radius:999px" title="Game version">v1.4.2</span>
 <input id="prompt" placeholder='Prompt a world… "candy mountain" / "space lava forest"'>
 <button id="make">✨ Make it</button>
 <select id="template"><option value="">Templates…</option><option>candy</option><option>space</option><option>lava</option><option>forest</option><option>ocean</option><option>castle</option></select>
@@ -71,39 +71,43 @@ Then tell Muse in chat (paste the report code) — Muse publishes a fix and this
 <button id="reportcancel" style="padding:11px">Cancel</button></div>
 <p class="small" id="reportnote"></p>
 </div></div>
+<div id="bootstatus" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:35;background:#141a38;border:2px solid #ff9f43;color:#fff;font-weight:800;border-radius:16px;padding:20px 26px;display:none;max-width:92vw;text-align:center;font-size:18px"></div>
 <div id="updatetoast" style="position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:40;background:#1dd1a1;color:#111;font-weight:800;border-radius:14px;padding:12px 18px;display:none;max-width:92vw;text-align:center"></div>
 <script>
 /* Join button works instantly, even before the 3D module finishes loading.
    (v1.4.0 bug: a slow/blocked CDN script stopped game.js, so Host/Join was dead.) */
-window.__vibeJoinQueue=null; window.__vibeGameReady=false;
+window.__vibeJoinQueue=null; window.__vibeGameReady=false; window.__vibeBootError='';
+window.addEventListener('error',function(e){ window.__vibeBootError=String(e.message||e.error||'script error'); });
 (function(){
-  var btn=document.getElementById('joinbtn'), note=document.getElementById('joinnote');
+  var btn=document.getElementById('joinbtn'), note=document.getElementById('joinnote'), boot=document.getElementById('bootstatus');
+  function setVer(v){ if(!v) return; var a=document.getElementById('ver'),b=document.getElementById('joinver');
+    if(a)a.textContent='v'+v; if(b)b.textContent='v'+v; }
+  function pollVer(first){
+    fetch('/api/version',{cache:'no-store'}).then(function(r){return r.json();})
+    .then(function(j){ var v=j&&j.version&&j.version.version; setVer(v);
+      if(window.__seenVer&&v&&v!==window.__seenVer) location.reload(); if(v)window.__seenVer=v; })
+    .catch(function(){ fetch('./version.json?t='+Date.now()).then(function(r){return r.json();})
+      .then(function(j){setVer(j.version);}).catch(function(){}); });
+  }
+  pollVer(true); setInterval(pollVer,5000);
   function press(){
     var name=(document.getElementById('name').value||'').trim()||'Player';
     var code=(document.getElementById('roomcode').value||'').trim();
+    /* INSTANT feedback: card goes away NOW, never a dead button */
+    document.getElementById('join').style.display='none';
+    boot.style.display='block';
+    boot.innerHTML='⏳ Entering world as '+name.replace(/[<>&"]/g,'')+'…<br><span style="font-size:14px;opacity:.85">loading 3D + room signaling</span>';
     if(window.__vibeRealJoin){ window.__vibeRealJoin(name,code); return; }
     window.__vibeJoinQueue={name:name,code:code};
-    btn.textContent='⏳ Loading game… one sec';
-    note.textContent='Got it, '+name+'! Loading the world…';
     setTimeout(function(){
       if(!window.__vibeGameReady){
-        note.textContent='Still loading… if this stays 30s+, close and reopen the game (a live patch may be applying), or press Ctrl+R.';
-        btn.textContent='🎮 Host / Join vibe';
+        boot.innerHTML='⚠️ Game engine did not start.<br><span style="font-size:14px">'+(window.__vibeBootError||'No error reported — 3D/WebGL may be blocked.')+'</span><br><button onclick="location.reload()" style="margin-top:12px;background:#ff9f43;color:#111;font-weight:900;padding:12px 22px;font-size:17px">🔄 Reload game</button><br><span style="font-size:13px;opacity:.85">Still stuck? Screenshot this and tell Muse.</span>';
       }
-    },15000);
+    },7000);
   }
   btn.addEventListener('click',press);
   document.getElementById('name').addEventListener('keydown',function(e){if(e.key==='Enter')press();});
   document.getElementById('roomcode').addEventListener('keydown',function(e){if(e.key==='Enter')press();});
-  /* live-patch watcher: reload when host applies a new version, joined or not */
-  var seenVer=null;
-  setInterval(function(){
-    fetch('/api/version',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
-      var v=j&&j.version&&j.version.version; if(!v) return;
-      if(seenVer&&v!==seenVer){ location.reload(); }
-      seenVer=v;
-    }).catch(function(){});
-  },20000);
 })();
 </script>
 <script>/* PeerJS 1.5.5 vendored inline (no CDN dependency) */

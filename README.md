@@ -4,8 +4,13 @@ Make a game together: prompt a world, place shapes (not just blocks), collect ge
 David hosts on PC (.exe). Friend joins from Quest 1/2 — **APK app or Quest Browser** — **from anywhere (Arizona!) with a short room code. No IP address, no port forwarding.**
 Not AAA — a real, playable vibe-coding sandbox you two share live.
 
-## ▶️ David (PC)
-1. Unzip `Vibe-Game-Maker-PC.zip` anywhere.
+## ▶️ David (PC) — v1.4.2 (dead Host button fix, baked in)
+**Replace the old build:** close the game, **delete the old `Vibe Game Maker-win32-x64` folder**
+(in Downloads — yes, delete it, incl. its `vibe-live` folder; nothing important is in there),
+then unzip the new `Vibe-Game-Maker-PC-v1.4.2.zip` fresh. Do NOT extract over the old folder.
+Join card must show a big green **v1.4.2** badge. Host button now reacts instantly;
+status line shows room code + signaling state (connecting/online/failed — solo/LAN works regardless).
+1. Unzip anywhere.
 2. Open the folder, double-click **`Vibe Game Maker.exe`**.
    - Windows SmartScreen may warn (unsigned home build): **More info → Run anyway**.
    - Windows Firewall may ask: **Allow** (private network) — that's how Quest joins.

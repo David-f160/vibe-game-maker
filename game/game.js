@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+window.__vibeBootError=''; // join registration is at file end; inline watchdog reports if we die before it
 
 // ---------- renderer / scene (Quest-friendly: capped pixel ratio, few lights) ----------
 const renderer = new THREE.WebGLRenderer({ antialias:true });
@@ -82,7 +83,7 @@ async function post(path, body){
   try{ const r = await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
        return await r.json(); }catch{ return null; }
 }
-let remoteMode=null, peer=null, hostConn=null, roomCode='', hostPeerId='';
+let remoteMode=null, peer=null, hostConn=null, roomCode='', hostPeerId='', signalState='';
 const guestConns=new Map(), remotePlayers=new Map(); let chatHistory=[];
 const PEER_CFG={config:{iceServers:[
  {urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},
@@ -143,14 +144,14 @@ function syncPlayers(list){
     if(a.userData.ring) a.userData.ring.visible = !!p.speaking; // green ring = talking (visible in VR too)
   }
   for(const [id,a] of avatars) if(!seen.has(id)){ scene.remove(a); avatars.delete(id); }
-  $('status').textContent = `🟢 ${list.length} in world`;
+  if(remoteMode) showRoom(list.length); else $('status').textContent = `🟢 ${list.length} in world`;
   latestPlayers = list;
   renderVoiceRoster();
   ensureVoicePeers();
 }
 
 async function join(name, code=''){
-  myName = name;
+  myName = name; $('status').textContent='⏳ joining…';
   code=(code||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(code) return joinRemoteGuest(name, code);
   const r = await post('/api/join', { name });
@@ -172,7 +173,7 @@ async function join(name, code=''){
   } else {
     // static hosted page (Quest/APK/browser): host the room from this device
     myId='host-'+crypto.randomUUID().slice(0,8); loadWorld(template('candy'));
-    $('joinnote').textContent='';
+    $('status').textContent='🟡 Solo/local (no host server) — room signaling starting…';
   }
   startHosting();
 }
@@ -181,8 +182,9 @@ async function join(name, code=''){
 // Host PC stays on; friend anywhere joins with the short code. Signaling via free
 // PeerJS cloud, game+voice go peer-to-peer (STUN + free TURN fallback).
 function makeCode(){ const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<6;i++) s+=A[Math.floor(Math.random()*A.length)]; return s; }
-function showRoom(){ const el=$('roominfo'); if(el) el.innerHTML=roomCode?` · 🌐 Room <b>${roomCode}</b> (send friend this code)`:'';
-  $('status').textContent = remoteMode==='host' ? `🟢 Hosting room ${roomCode}` : remoteMode==='guest' ? `🟢 In room ${roomCode}` : $('status').textContent; }
+function showRoom(count){ const el=$('roominfo'); if(el) el.innerHTML=roomCode?` · 🌐 Room <b style="font-size:18px">${roomCode}</b> (send friend this code)`:'';
+  const n=count!=null?` · ${count} in world`:'';
+  $('status').textContent = remoteMode==='host' ? `🟢 Hosting room ${roomCode}${signalState?' — '+signalState:''}${n}` : remoteMode==='guest' ? `🟢 In room ${roomCode}${signalState?' — '+signalState:''}${n}` : $('status').textContent; }
 function combinedPlayers(){
   const me={id:myId,name:myName,color:myColor,x:rig.position.x,y:rig.position.y+1.7,z:rig.position.z,ry:yaw,voice:voiceOn,muted:voiceMuted,speaking:iAmSpeaking};
   const lan=(latestPlayers||[]).filter(p=>p.id!==myId && !remotePlayers.has(p.id));
@@ -190,15 +192,15 @@ function combinedPlayers(){
 }
 function startHosting(tries=0){
   if(!window.Peer){ chatLine('🌐','PeerJS failed to load — internet rooms unavailable, LAN/solo still works.'); return; }
-  remoteMode='host'; if(!roomCode) roomCode=makeCode(); hostPeerId='vibe-game-maker-'+roomCode.toLowerCase();
+  remoteMode='host'; signalState='📡 signaling connecting… (solo/LAN already works)'; if(!roomCode) roomCode=makeCode(); hostPeerId='vibe-game-maker-'+roomCode.toLowerCase();
   showRoom(); // code visible immediately, even while signaling connects
   peer=new Peer(hostPeerId, PEER_CFG);
-  peer.on('open',()=>{ showRoom(); chatLine('🌐',`Room code ${roomCode} — friend types it in the app/browser, anywhere. No IP needed!`);
+  peer.on('open',()=>{ signalState='📡 signaling ONLINE — friend can join with code'; showRoom(); chatLine('🌐',`Room code ${roomCode} — friend types it in the app/browser, anywhere. No IP needed!`);
     try{sessionStorage.setItem('vibe-room',roomCode);}catch{} });
   peer.on('error',e=>{ if(e.type==='unavailable-id' && tries<5){ roomCode=''; try{peer.destroy();}catch{} startHosting(tries+1); }
-    else if(tries<8){ chatLine('🌐','Room signaling hiccup ('+e.type+') — retrying, code stays '+roomCode+'…');
+    else if(tries<8){ signalState='⚠️ signaling failed ('+e.type+'), retrying… solo/LAN still works'; showRoom(); chatLine('🌐','Room signaling hiccup ('+e.type+') — retrying, code stays '+roomCode+'…');
       setTimeout(()=>{ try{peer.destroy();}catch{} startHosting(tries+1); },3000); }
-    else chatLine('🌐','Room error: '+e.type+' — solo/LAN still works, restart game to retry internet room'); });
+    else { signalState='❌ signaling offline ('+e.type+') — solo/LAN works, check internet/firewall'; showRoom(); chatLine('🌐','Room error: '+e.type+' — solo/LAN still works, restart game to retry internet room'); } });
   peer.on('connection',conn=>{
     const gid='guest-'+crypto.randomUUID().slice(0,8);
     const colors=['#54a0ff','#1dd1a1','#f368e0','#feca57','#48dbfb','#ff6b6b'];
@@ -232,13 +234,13 @@ function handleGuestData(gid,gp,conn,d){
 }
 function joinRemoteGuest(name, code){
   if(!window.Peer){ $('join').style.display='flex'; $('joinnote').textContent='PeerJS failed to load — check internet and reload.'; return; }
-  remoteMode='guest'; roomCode=code; hostPeerId='vibe-game-maker-'+code.toLowerCase();
+  remoteMode='guest'; signalState='📡 signaling connecting…'; roomCode=code; hostPeerId='vibe-game-maker-'+code.toLowerCase();
   myId='guest-pending'; showRoom(); chatLine('🌐','Joining room '+code+'… (host PC must be on)');
   peer=new Peer(undefined, PEER_CFG);
   peer.on('open',()=>{
     hostConn=peer.connect(hostPeerId,{reliable:true});
     const timeout=setTimeout(()=>{ if(myId==='guest-pending') chatLine('🌐','Still connecting… host online? Code right? NAT can block some networks — retry once.'); },12000);
-    hostConn.on('open',()=>{ clearTimeout(timeout); hostConn.send({t:'hello',name}); showRoom(); });
+    hostConn.on('open',()=>{ clearTimeout(timeout); signalState='📡 connected to host'; hostConn.send({t:'hello',name}); showRoom(); });
     hostConn.on('data',d=>{
       if(d.t==='welcome'){ myId=d.id; myColor=d.color; loadWorld(d.objects&&d.objects.length?d.objects:template('candy'));
         (d.chat||[]).forEach(m=>chatLine(m.name,m.text)); syncPlayers(d.players||[]); chatLine('🌐','Connected! You are in the vibe 🎉'); }
@@ -255,7 +257,7 @@ function joinRemoteGuest(name, code){
     hostConn.on('close',()=>chatLine('🌐','Host disconnected — room closed.'));
     hostConn.on('error',e=>chatLine('🌐','Connection error: '+e.type));
   });
-  peer.on('error',e=>chatLine('🌐','Join error: '+e.type+(e.type==='peer-unavailable'?' — code wrong or host not in game yet':'')));
+  peer.on('error',e=>{ signalState='❌ join failed ('+e.type+')'+(e.type==='peer-unavailable'?' — code wrong or host not in game yet':''); showRoom(); chatLine('🌐','Join error: '+e.type+(e.type==='peer-unavailable'?' — code wrong or host not in game yet':'')); });
   peer.on('call',call=>answerRemoteCall(call));
   setInterval(()=>{ if(hostConn&&hostConn.open) hostConn.send({t:'state',x:rig.position.x,y:rig.position.y+1.7,z:rig.position.z,ry:yaw}); },150);
 }
@@ -834,7 +836,11 @@ loadWorld(template('candy')); // pretty backdrop before joining
 // ---------- join ----------
 function realJoin(name, code){
   $('join').style.display='none';
-  join(name||'Player', code||'');
+  const b=$('bootstatus'); if(b) b.style.display='none';
+  Promise.resolve(join(name||'Player', code||'')).catch(e=>{
+    $('status').textContent='⚠️ Join hiccup: '+(e&&e.message||e)+' — solo world loaded';
+    try{ if(!myId){ myId='solo-'+crypto.randomUUID().slice(0,8); loadWorld(template('candy')); } }catch{}
+  });
 }
 window.__vibeRealJoin=realJoin; window.__vibeGameReady=true;
 if(window.__vibeJoinQueue){ const q=window.__vibeJoinQueue; window.__vibeJoinQueue=null; realJoin(q.name,q.code); }
