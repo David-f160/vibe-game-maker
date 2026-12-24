@@ -33,7 +33,7 @@ button{cursor:pointer}button:hover{background:#2a3370}button.on{background:#ff9f
 </style></head><body>
 <div id="app"></div>
 <div id="join"><div class="card">
-<h1>🎮 Vibe Game Maker</h1><div id="joinver" style="display:inline-block;background:#1dd1a1;color:#111;font-weight:900;font-size:20px;padding:4px 16px;border-radius:999px;margin:4px 0">v1.6.0</div>
+<h1>🎮 Vibe Game Maker</h1><div id="joinver" style="display:inline-block;background:#1dd1a1;color:#111;font-weight:900;font-size:20px;padding:4px 16px;border-radius:999px;margin:4px 0">v1.7.0</div>
 <p>Make a game together. Prompt a world, place shapes, collect gems.<br>
 PC: WASD + drag mouse. Quest: tap <b>Enter VR</b>.</p>
 <input id="name" placeholder="Your name" maxlength="24">
@@ -43,7 +43,7 @@ PC: WASD + drag mouse. Quest: tap <b>Enter VR</b>.</p>
 <p class="small" id="joinnote"></p>
 </div></div>
 <div class="panel" id="top">
-<b>🎮 Vibe</b><span id="ver" style="background:#1dd1a1;color:#111;font-weight:900;font-size:17px;padding:3px 12px;border-radius:999px" title="Game version">v1.6.0</span>
+<b>🎮 Vibe</b><span id="ver" style="background:#1dd1a1;color:#111;font-weight:900;font-size:17px;padding:3px 12px;border-radius:999px" title="Game version">v1.7.0</span>
 <input id="prompt" placeholder='Tell AI: "build a red house" / "spawn 5 enemies" / "parkour course"'>
 <button id="make">✨ Make it</button>
 <select id="template"><option value="">Templates…</option><option>candy</option><option>space</option><option>lava</option><option>forest</option><option>ocean</option><option>castle</option></select>
@@ -51,21 +51,59 @@ PC: WASD + drag mouse. Quest: tap <b>Enter VR</b>.</p>
 <button id="voicebtn" title="Voice chat: your mic is only used after you tap this and allow permission">🎙️ Enable mic</button>
 <button id="aibtn" title="Talk to the AI builder: tap (or hold) and say a world, like 'candy mountain with bounce pads'. Mic is only used while listening, after you allow permission.">🤖 Talk to AI</button>
 <button id="aivoicebtn" title="AI spoken replies on/off">🔊 AI voice</button>
+<button id="gfxbtn" title="Graphics settings">⚙️ Graphics</button>
 <button id="aibrainbtn" title="Real AI architect (Ollama on David's PC) + what the AI has learned">🧠 AI brain</button>
 <button id="reportbtn" title="Tell Muse what doesn't work or your opinion — saved with a screenshot, Muse fixes it and the game live-patches">📝 Report / opinion</button>
 <button id="updatebtn" title="Check for a live patch from Muse now" style="display:none">🔄 Update</button>
-<div id="aistatus"></div>
+<div id="aistatus"></div><div id="fps" style="position:fixed;top:64px;right:10px;z-index:7;background:rgba(0,0,0,.55);padding:3px 9px;border-radius:8px;font-size:13px;display:none">-- FPS</div><div id="vignette" style="position:fixed;inset:0;pointer-events:none;z-index:2;display:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,20,.45) 100%)"></div>
 </div>
 <div class="panel" id="aibrain" style="display:none;top:118px;right:10px;width:min(360px,92vw);z-index:8;line-height:1.5;font-size:14px">
 <b>🧠 AI architect</b>
 <div id="aibraininfo" style="margin:6px 0">⏳ checking Ollama…</div>
-<label class="small">Model on David's PC<br><select id="ollamamodel" style="width:100%"></select></label>
+<hr style="border-color:#ffffff22">
+<b>Who runs the AI?</b><br>
+<label><input type="radio" name="aimode" value="host"> 👑 Host's AI <span class="small">(default for guests — only host needs a key, guests use it free)</span></label><br>
+<label><input type="radio" name="aimode" value="own"> 🔑 My API key <span class="small">(OpenAI-compatible)</span></label><br>
+<label><input type="radio" name="aimode" value="ollama"> 💻 My local Ollama</label><br>
+<label><input type="radio" name="aimode" value="free"> 🆓 Free cloud <span class="small">(Pollinations, no key — slow, 1 per ~45s, ~100/day per IP, best-effort)</span></label><br>
+<label><input type="radio" name="aimode" value="builtin"> 🧱 Built-in architect <span class="small">(offline, no AI)</span></label>
+<div id="hostaiinfo" class="small" style="margin:4px 0"></div>
+<label class="small"><input type="checkbox" id="sharehostai" checked> 👑 Share my AI with guests in my room (host only; key never leaves this device)</label>
+<div style="margin-top:8px">
+<label class="small">API base URL<br><input id="aibase" style="width:100%" placeholder="https://openrouter.ai/api/v1"></label>
+<label class="small">Model<br><input id="aimodel" style="width:100%" list="aimodels" placeholder="openrouter/free"></label>
+<datalist id="aimodels"><option value="openrouter/free"><option value="nvidia/nemotron-3-ultra-550b-a55b:free"><option value="google/gemma-4-31b-it:free"><option value="gpt-4o-mini"><option value="gpt-4o"></datalist>
+<label class="small">API key (stored ONLY on this device, never sent to guests/room)<br><input id="aikey" type="password" style="width:100%" placeholder="paste key here — host only needs one" autocomplete="off"></label>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+<button id="aikeyshow">👁️ Show</button><button id="aikeyclear">🗑️ Clear key</button>
+<button id="aifreepreset">🆓 OpenRouter free preset</button>
+<button id="aimodelfetch">📋 Fetch models</button>
+<button id="aiproviderttest">🔌 Test AI</button></div>
+<div id="aiproviderstatus" class="small" style="margin-top:6px"></div>
+<p class="small">Free route: OpenRouter free models need a free OpenRouter key (host pastes it once, guests ride free; ~50 free requests/day, 20/min). Pollinations free cloud needs no key at all but is rate-limited legacy/best-effort. If AI fails, built-in architect builds instead.</p>
+</div>
+<label class="small">Ollama model on this PC<br><select id="ollamamodel" style="width:100%"></select></label>
 <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
 <button id="ollamatest">🔌 Test Ollama</button>
 <button id="rateup" title="Teach the AI: last build was good">👍 Good build</button>
 <button id="ratedown" title="Teach the AI: last build was bad">👎 Bad build</button>
 <button id="learnreset">🧹 Reset memory</button></div>
 <p class="small">Rate builds 👍/👎 or say "too small", "more detail", "I like purple" — the AI remembers on this PC and builds more your way. Friend on Quest uses this same brain.</p>
+</div>
+<div class="panel" id="gfx" style="display:none;top:118px;left:10px;width:min(340px,92vw);z-index:9;line-height:1.6;font-size:14px;max-height:78vh;overflow:auto">
+<b>⚙️ Graphics</b> <span class="small">(saved on this device)</span><br>
+<label>Preset <select id="gfxpreset"><option value="potato">🥔 Potato</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">✨ Ultra</option><option value="custom">Custom</option></select></label><br>
+<label>Resolution scale <span id="gfxresval"></span><br><input type="range" id="gfxres" min="0.4" max="2" step="0.05" style="width:100%"></label>
+<label>Shadows <select id="gfxshadow"><option value="off">Off</option><option value="512">Low 512</option><option value="1024">Medium 1024</option><option value="2048">High 2048</option><option value="4096">Ultra 4096</option></select></label><br>
+<label>FOV <span id="gfxfovval"></span><br><input type="range" id="gfxfov" min="55" max="110" step="1" style="width:100%"></label>
+<label>Fog / view distance <span id="gfxfogval"></span><br><input type="range" id="gfxfog" min="45" max="260" step="5" style="width:100%"></label>
+<label>Textures <select id="gfxtex"><option value="off">Off (flat)</option><option value="low">Low</option><option value="high">High</option></select></label><br>
+<label>Particles <select id="gfxparticles"><option value="0">Off</option><option value="150">Low</option><option value="450">Medium</option><option value="1000">High</option></select></label><br>
+<label><input type="checkbox" id="gfxglow"> ✨ Glow / bloom-ish post (tone mapping + vignette)</label><br>
+<label><input type="checkbox" id="gfxfps"> Show FPS counter</label><br>
+<label><input type="checkbox" id="gfxaa"> Antialiasing (needs reload)</label>
+<button id="gfxreload" style="display:none">🔄 Reload to apply AA</button>
+<p class="small">Quest defaults to Low for smooth VR. Potato = weakest devices. Ultra is for David's GTX 1660 😭</p>
 </div>
 <button id="vr">🥽 Enter VR</button>
 <div class="panel" id="hud">WASD move · Space jump · drag look<br>Click ground = place · right-click shape = delete<br><span id="status">offline</span> <span id="roominfo"></span> · <span id="gems">💎 0</span><div id="voiceroster"></div></div>

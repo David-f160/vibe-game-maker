@@ -1,22 +1,22 @@
 {
-  "version": "1.6.0",
-  "notes": "v1.6.0: real AI architect (Ollama), learning memory, walkable detailed builds + collision",
-  "publishedAt": "2026-12-24T08:28:52.046Z",
+  "version": "1.7.0",
+  "notes": "v1.7.0 graphics settings + host-shared AI key / own key / Ollama / free cloud",
+  "publishedAt": "2026-12-24T09:25:56.361Z",
   "files": {
     "game.js": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/game.js",
-      "sha256": "0d516eda8512632f294ff87eba130f57af5a1d980d65bc5fe18470925cae7eea",
-      "bytes": 111459
+      "sha256": "8b1d1e20a0e7e0faa484c2362dd3988f0d836c5cf56ad33c4ec55fc31675f734",
+      "bytes": 128004
     },
     "index.html": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/index.html",
-      "sha256": "7d98322dd7c9545e0bd31edd26ce55d54c226631fea7a020b706677635da23bf",
-      "bytes": 97654
+      "sha256": "1a0631d24c31ca2f65fbe559d3013ab54753758c2d0820949224b81e3d3d67a4",
+      "bytes": 102513
     },
     "version.json": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/version.json",
-      "sha256": "a31b4f7132a22427bc428857e4eba74907a6544a83ab08f6d8b803722e6b808a",
-      "bytes": 160
+      "sha256": "4bac7fb7cc49ce55f4960c46f4e4faa4f2b732f204cee3449c72336379657261",
+      "bytes": 198
     }
   }
 }

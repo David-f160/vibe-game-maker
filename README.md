@@ -4,12 +4,12 @@ Make a game together: prompt a world, place shapes (not just blocks), collect ge
 David hosts on PC (.exe). Friend joins from Quest 1/2 — **APK app or Quest Browser** — **from anywhere (Arizona!) with a short room code. No IP address, no port forwarding.**
 Not AAA — a real, playable vibe-coding sandbox you two share live.
 
-## ▶️ David (PC) — v1.6.0 (real AI architect + learning + walkable builds)
+## ▶️ David (PC) — v1.7.0 (real AI architect + learning + walkable builds)
 **Replace the old build:** close the game, **delete the old `Vibe Game Maker-win32-x64` folder**
 (in Downloads — yes, delete it, incl. its `vibe-live` folder; nothing important is in there),
-then unzip the new `Vibe-Game-Maker-PC-v1.6.0.zip` fresh. Do NOT extract over the old folder.
-(Or just keep playing — v1.6.0 also arrives as a live patch; close + reopen the exe after it lands.)
-Join card must show a big green **v1.6.0** badge. Host button now reacts instantly;
+then unzip the new `Vibe-Game-Maker-PC-v1.7.0.zip` fresh. Do NOT extract over the old folder.
+(Or just keep playing — v1.7.0 also arrives as a live patch; close + reopen the exe after it lands.)
+Join card must show a big green **v1.7.0** badge. Host button now reacts instantly;
 status line shows room code + signaling state (connecting/online/failed — solo/LAN works regardless).
 1. Unzip anywhere.
 2. Open the folder, double-click **`Vibe Game Maker.exe`**.
@@ -73,6 +73,32 @@ Builds are **walkable**: floors, roofs, stairs and platforms are standable, wall
 block you, doors are real gaps — walk into the house, climb the stairs to the loft,
 stand on the car roof or the castle wall. Textured materials (wood planks, stone,
 roof shingles, glass) + shadows.
+
+## ⚙️ Graphics + 🔑 host-shared AI (v1.7.0)
+**Graphics:** tap **⚙️ Graphics** — presets 🥔 Potato / Low / Medium / High / ✨ Ultra,
+resolution scale, shadow quality/off, FOV, fog/view distance, texture quality,
+particles, glow/bloom-ish post, FPS counter, antialiasing (reload to apply).
+Saved per device. Quest defaults to Low; David's GTX 1660 can try High/Ultra.
+
+**Only the host needs an API key.** Host: tap **🧠 AI brain** → mode **👑 Host's AI**
+(or 🔑 My API key) → paste ONE key + base URL + model → **🔌 Test AI**.
+Guests join with the room code and leave mode on **👑 Host's AI** (default) — their
+build requests go to the host, the host's AI designs it, the build syncs to everyone.
+The raw key is stored only on the host device and is **never sent to guests or the room**.
+Host can turn off sharing with the 👑 share checkbox.
+
+Guest choices (🧠 AI brain): 👑 Host's AI (default, free for guest) · 🔑 My API key
+(any OpenAI-compatible base URL + model, stored only on that device) · 💻 My local
+Ollama · 🆓 Free cloud · 🧱 Built-in architect (offline).
+
+**Free options, honestly:**
+- **OpenRouter free:** tap 🆓 OpenRouter free preset, get a free key at
+  openrouter.ai/settings/keys, paste it once as host — model `openrouter/free`.
+  Free models are rate-limited (~50 requests/day, 20/min per account; failed calls count).
+- **Pollinations free cloud:** no key/account at all, but legacy/best-effort and heavily
+  rate-limited (about 1 request per 45s, ~100/day per IP) — slow, may fail; built-in
+  architect takes over if it does.
+- **Ollama:** free + local on David's PC (below), no key, no rate limit.
 
 ## 🧠 Real AI architect (Ollama on David's PC) + learning
 The AI can be a **real local LLM** that designs builds from the game rules — no API

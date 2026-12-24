@@ -1,1 +1,1 @@
-{"version": "1.6.0", "notes": "Real AI architect (Ollama on your PC) + learning memory + walkable detailed builds: stand on floors/roofs/stairs, walls collide"}
+{"version": "1.7.0", "notes": "Graphics settings (Potato-Ultra, FPS, shadows, FOV, fog, particles, glow) + host-shared AI: only host needs API key, guests use host AI or own key/Ollama/free cloud"}

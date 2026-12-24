@@ -2,7 +2,8 @@ import * as THREE from 'three';
 window.__vibeBootError=''; // join registration is at file end; inline watchdog reports if we die before it
 
 // ---------- renderer / scene (Quest-friendly: capped pixel ratio, few lights) ----------
-const renderer = new THREE.WebGLRenderer({ antialias:true });
+let __gfxBoot={}; try{__gfxBoot=JSON.parse(localStorage.getItem('vibe-gfx-v1')||'{}');}catch{}
+const renderer = new THREE.WebGLRenderer({ antialias:__gfxBoot.aa!==false });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); // Quest 1 fallback friendly
 renderer.setSize(innerWidth, innerHeight);
 renderer.xr.enabled = true;
@@ -33,6 +34,89 @@ for (let r=10;r<=40;r+=10){
   const ring = new THREE.Mesh(new THREE.RingGeometry(r-.06,r+.06,48),
     new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.25,side:THREE.DoubleSide}));
   ring.rotation.x=-Math.PI/2; ring.position.y=.02; scene.add(ring);
+}
+
+
+// ---------- ⚙️ GRAPHICS SETTINGS (persisted per device) ----------
+const GFX_PRESETS={
+ potato:{res:.5,shadow:'off',fov:70,fog:60,tex:'off',particles:0,glow:false},
+ low:{res:.75,shadow:'512',fov:70,fog:90,tex:'low',particles:150,glow:false},
+ medium:{res:1,shadow:'1024',fov:72,fog:130,tex:'high',particles:450,glow:true},
+ high:{res:1.25,shadow:'2048',fov:75,fog:180,tex:'high',particles:450,glow:true},
+ ultra:{res:1.6,shadow:'4096',fov:78,fog:240,tex:'high',particles:1000,glow:true}};
+const isQuest=/Oculus|Quest|Meta/i.test(navigator.userAgent);
+let gfx={preset:isQuest?'low':'medium',res:1,shadow:'1024',fov:72,fog:130,tex:'high',particles:450,glow:true,fps:false,aa:true};
+try{ const s=JSON.parse(localStorage.getItem('vibe-gfx-v1')||'null');
+  if(s) gfx={...gfx,...s}; else Object.assign(gfx,GFX_PRESETS[gfx.preset]); }catch{}
+let particlePts=null;
+function buildParticles(n){
+  if(particlePts){ scene.remove(particlePts); particlePts.geometry.dispose(); particlePts=null; }
+  if(!n) return;
+  const pos=new Float32Array(n*3);
+  for(let i=0;i<n;i++){ pos[i*3]=(Math.random()-.5)*84; pos[i*3+1]=Math.random()*14+.4; pos[i*3+2]=(Math.random()-.5)*84; }
+  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  particlePts=new THREE.Points(geo,new THREE.PointsMaterial({color:0xfff2b3,size:.14,transparent:true,opacity:.75,depthWrite:false}));
+  scene.add(particlePts);
+}
+function applyGraphics(save=true){
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2)*gfx.res);
+  renderer.setSize(innerWidth,innerHeight);
+  const sh=gfx.shadow!=='off';
+  if(renderer.shadowMap.enabled!==sh){ renderer.shadowMap.enabled=sh;
+    scene.traverse(o=>{ if(o.material) o.material.needsUpdate=true; }); }
+  if(sh){ const sz=+gfx.shadow;
+    if(sun.shadow.mapSize.x!==sz){ sun.shadow.mapSize.set(sz,sz);
+      if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map=null; } } }
+  sun.castShadow=sh;
+  camera.fov=gfx.fov; camera.far=Math.max(160,gfx.fog+60); camera.updateProjectionMatrix();
+  scene.fog.near=gfx.fog*.38; scene.fog.far=gfx.fog;
+  const aniso=gfx.tex==='high'?renderer.capabilities.getMaxAnisotropy():1;
+  for(const k in texCache) texCache[k].anisotropy=aniso;
+  for(const k in matCache){ const m=matCache[k];
+    if(gfx.tex==='off'){ if(m.map){m.userData.savedMap=m.map;m.map=null;m.needsUpdate=true;} }
+    else if(!m.map&&m.userData.savedMap){ m.map=m.userData.savedMap; m.needsUpdate=true; } }
+  if(!particlePts||particlePts.geometry.attributes.position.count!==+gfx.particles) buildParticles(+gfx.particles);
+  renderer.toneMapping=gfx.glow?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;
+  renderer.toneMappingExposure=gfx.glow?1.12:1;
+  const vg=document.getElementById('vignette'); if(vg) vg.style.display=gfx.glow?'block':'none';
+  const fp=document.getElementById('fps'); if(fp) fp.style.display=gfx.fps?'block':'none';
+  if(save) try{localStorage.setItem('vibe-gfx-v1',JSON.stringify(gfx));}catch{}
+  syncGfxUI();
+}
+function syncGfxUI(){
+  const set=(id,v)=>{const e=document.getElementById(id); if(e&&document.activeElement!==e)e.value=v;};
+  set('gfxpreset',gfx.preset); set('gfxres',gfx.res); set('gfxshadow',gfx.shadow);
+  set('gfxfov',gfx.fov); set('gfxfog',gfx.fog); set('gfxtex',gfx.tex); set('gfxparticles',String(gfx.particles));
+  const chk=(id,v)=>{const e=document.getElementById(id); if(e)e.checked=!!v;};
+  chk('gfxglow',gfx.glow); chk('gfxfps',gfx.fps); chk('gfxaa',gfx.aa);
+  const t=(id,v)=>{const e=document.getElementById(id); if(e)e.textContent=v;};
+  t('gfxresval',Math.round(gfx.res*100)+'%'); t('gfxfovval',gfx.fov+'°'); t('gfxfogval',gfx.fog+'m');
+}
+function wireGraphics(){
+  const btn=document.getElementById('gfxbtn'); if(!btn) return;
+  btn.onclick=()=>{ const p=document.getElementById('gfx');
+    p.style.display=p.style.display==='none'?'block':'none'; syncGfxUI(); };
+  const custom=()=>{ gfx.preset='custom'; };
+  document.getElementById('gfxpreset').onchange=e=>{ const v=e.target.value;
+    if(GFX_PRESETS[v]){ Object.assign(gfx,GFX_PRESETS[v]); gfx.preset=v; applyGraphics(); } };
+  const bind=(id,fn)=>{ document.getElementById(id).oninput=e=>{ custom(); fn(e.target); applyGraphics(); }; };
+  bind('gfxres',e=>gfx.res=+e.value); bind('gfxfov',e=>gfx.fov=+e.value); bind('gfxfog',e=>gfx.fog=+e.value);
+  bind('gfxshadow',e=>gfx.shadow=e.value); bind('gfxtex',e=>gfx.tex=e.value);
+  bind('gfxparticles',e=>gfx.particles=+e.value);
+  document.getElementById('gfxglow').onchange=e=>{custom();gfx.glow=e.target.checked;applyGraphics();};
+  document.getElementById('gfxfps').onchange=e=>{gfx.fps=e.target.checked;applyGraphics();};
+  document.getElementById('gfxaa').onchange=e=>{gfx.aa=e.target.checked;applyGraphics();
+    document.getElementById('gfxreload').style.display='inline-block';};
+  document.getElementById('gfxreload').onclick=()=>location.reload();
+  applyGraphics(false);
+}
+setTimeout(()=>{try{wireGraphics();}catch(e){console.error(e);}},0);
+let fpsFrames=0,fpsAt=performance.now(),fpsNow=0;
+function tickFps(){
+  fpsFrames++; const now=performance.now();
+  if(now-fpsAt>=500){ fpsNow=Math.round(fpsFrames*1000/(now-fpsAt)); fpsFrames=0; fpsAt=now;
+    const el=document.getElementById('fps'); if(el&&gfx.fps) el.textContent=fpsNow+' FPS · '+gfx.preset; }
+  if(particlePts) particlePts.rotation.y+=0.00035;
 }
 
 // ---------- shapes (not just blocks!) ----------
@@ -288,7 +372,7 @@ function startHosting(tries=0){
     const colors=['#54a0ff','#1dd1a1','#f368e0','#feca57','#48dbfb','#ff6b6b'];
     const gp={id:gid,name:'Friend',color:colors[guestConns.size%colors.length],x:0,y:1.7,z:8,ry:0,voice:false,muted:true,speaking:false};
     conn.on('open',()=>{ guestConns.set(gid,conn); remotePlayers.set(gid,gp);
-      conn.send({t:'welcome',id:gid,color:gp.color,objects:[...world.values()].map(w=>w.data),chat:chatHistory,players:combinedPlayers(),learn:learnSummary()});
+      conn.send({t:'welcome',id:gid,color:gp.color,objects:[...world.values()].map(w=>w.data),chat:chatHistory,players:combinedPlayers(),learn:learnSummary(),hostAi:hostAiInfo()});
       chatLine('🌐',gp.name+' connecting…'); syncPlayers(combinedPlayers()); });
     conn.on('data',d=>handleGuestData(gid,gp,conn,d));
     conn.on('close',()=>{ guestConns.delete(gid); remotePlayers.delete(gid); chatLine('🌐',gp.name+' left'); syncPlayers(combinedPlayers()); });
@@ -302,7 +386,8 @@ function handleGuestData(gid,gp,conn,d){
   if(d.t==='hello'){ gp.name=String(d.name||'Friend').slice(0,24); chatLine('🌐',gp.name+' joined from the internet 🎉'); broadcastGuests({t:'chat',name:'🌐',text:gp.name+' joined'},gid); }
   else if(d.t==='state'){ Object.assign(gp,{x:+d.x||0,y:+d.y||1.7,z:+d.z||0,ry:+d.ry||0}); }
   else if(d.t==='voice-state'){ gp.voice=!!d.voice; gp.muted=d.muted!==false; gp.speaking=!!d.speaking&&gp.voice&&!gp.muted; }
-  else if(d.t==='ai'){ aiOrigin={x:+d.x||0,z:+d.z||0,yaw:+d.yaw||0};
+  else if(d.t==='ai'){ if(aiCfg.share===false){ conn.send({t:'chat',name:'🧠',text:'Host AI sharing is off — pick My API key / Ollama / Free cloud in 🧠 AI brain.'}); return; }
+    aiOrigin={x:+d.x||0,z:+d.z||0,yaw:+d.yaw||0};
     chatLine('🧠',(d.name||gp.name)+' asked the AI: "'+String(d.text||'').slice(0,80)+'"');
     Promise.resolve(aiCommand(String(d.text||''),'guest',{fromHost:true}))
       .catch(()=>{}).finally(()=>{ aiOrigin=null; }); }
@@ -333,7 +418,7 @@ function joinRemoteGuest(name, code){
         if(d.learn&&d.learn.prefs){ learnState.prefs={...learnState.prefs,...d.learn.prefs};
           learnState.likes=d.learn.likes||{}; learnState.notes=d.learn.notes||[];
           chatLine('🧠','Host AI taste synced: '+learnText()); renderLearnPanel(); }
-        (d.chat||[]).forEach(m=>chatLine(m.name,m.text)); syncPlayers(d.players||[]); chatLine('🌐','Connected! You are in the vibe 🎉'); }
+        if(d.hostAi){hostAiRemote=d.hostAi; renderAiPanel();} (d.chat||[]).forEach(m=>chatLine(m.name,m.text)); syncPlayers(d.players||[]); chatLine('🌐','Connected! You are in the vibe 🎉'); }
       else if(d.t==='players') syncPlayers(d.players);
       else if(d.t==='chat') chatLine(d.name,d.text);
       else if(d.t==='action'){ const {action,extra={}}=d;
@@ -344,6 +429,7 @@ function joinRemoteGuest(name, code){
         else if(action==='env') applyEnv(extra,false);
         else if(action==='chat') chatLine(extra.name||'Player',extra.text||''); }
       else if(d.t==='update') onLiveUpdate(d);
+      else if(d.t==='hostai'&&d.hostAi){ hostAiRemote=d.hostAi; renderAiPanel(); }
       else if(d.t==='learn'&&d.learn){ learnState.prefs={...learnState.prefs,...d.learn.prefs};
         learnState.likes=d.learn.likes||learnState.likes; renderLearnPanel(); }
     });
@@ -1156,9 +1242,9 @@ async function aiCommand(raw, source='typed', opts={}){
   const p=(raw||'').trim(); if(!p) return '';
   // Quest friend: host PC runs the AI (Ollama + learning live there), build
   // lands in front of the FRIEND, reply broadcasts back. Style syncs too.
-  if(remoteMode==='guest' && hostConn && hostConn.open && !opts.fromHost){
-    hostConn.send({t:'ai',text:p,x:rig.position.x,z:rig.position.z,yaw,name:myName});
-    aiStatus('🧠 Host AI is designing that for you…');
+  if(remoteMode==='guest' && hostConn && hostConn.open && !opts.fromHost && aiCfg.mode==='host'){
+    hostConn.send(guestAiPayload(p));
+    aiStatus('🧠 Host AI is designing that for you (host pays/runs it, you need no key)…');
     return 'sent to host AI';
   }
   let t=p.toLowerCase().replace(/^(ai|🤖)[,:]?\s+/,'')
@@ -1210,22 +1296,16 @@ async function aiCommand(raw, source='typed', opts={}){
     t=lastAiCommand;
   }
   aiSnapshot();
-  if(isCreativeBuild(t) && !opts.noOllama){
-    const online=await detectOllama();
-    if(online){
-      aiStatus(`🧠 ${ollama.model} is designing "${p.slice(0,50)}" (knows the world + your taste)…`);
-      try{
-        const plan=await planWithOllama(p);
-        const n=applyPlan(plan);
-        learnState.builds++; lastBuildKind='ai-design'; lastBuildText=p; lastAiCommand=t; learnSave();
-        aiStatus('');
-        return reply(`🧠 ${plan.say} (${n} parts, designed by ${ollama.model} on your PC — walk in, stand on it. 👍/👎 teaches me.)`);
-      }catch(err){
-        chatLine('🧠','Ollama plan failed ('+(err.message||err)+') — built-in architect taking over.');
-      }
-    } else if(!ollama.hintShown){
-      ollama.hintShown=true;
-      setTimeout(()=>chatLine('🧠',ollamaSetupText()),800);
+  if(isCreativeBuild(t) && !opts.noOllama && aiCfg.mode!=='builtin'){
+    try{
+      const {plan,label}=await planWithProvider(p);
+      const n=applyPlan(plan);
+      learnState.builds++; lastBuildKind='ai-design'; lastBuildText=p; lastAiCommand=t; learnSave();
+      aiStatus('');
+      return reply(`🧠 ${plan.say} (${n} parts, designed by ${label} — walk in, stand on it. 👍/👎 teaches me.)`);
+    }catch(err){
+      aiStatus('');
+      chatLine('🧠','AI provider failed ('+redactKey(err.message||err)+') — built-in architect taking over. Check 🧠 AI brain → Test AI.');
     }
   }
   // clear everything
@@ -1360,7 +1440,12 @@ window.__vibeAI={command:aiCommand,isCommand:isAiCommand,
   learn:()=>learnSummary(), learnText, rate:rateLastBuild,
   ollama:()=>({status:ollama.status,model:ollama.model,models:ollama.models}),
   detectOllama, setOllamaMock:(fn)=>{ ollama.mock=fn; ollama.status='unknown'; },
-  validatePlan, applyPlan,
+  validatePlan, applyPlan, planWithProvider, guestAiPayload, hostAiInfo,
+  aiConfig:()=>({mode:aiCfg.mode,base:aiCfg.base,model:aiCfg.model,hasKey:!!aiCfg.key,share:aiCfg.share}),
+  setAiConfig:(c)=>{Object.assign(aiCfg,c);aiCfgSave();renderAiPanel();},
+  setProviderMock:(fn)=>{providerMock=fn;},
+  graphics:()=>({...gfx,fps:fpsNow}), setGraphics:(g)=>{Object.assign(gfx,g);applyGraphics();return {...gfx};},
+  applyPreset:(p)=>{if(GFX_PRESETS[p]){Object.assign(gfx,GFX_PRESETS[p]);gfx.preset=p;applyGraphics();}return {...gfx};},
   state:()=>({objects:world.size,
     byShape:Object.fromEntries([...world.values()].reduce((m,w)=>
       m.set(w.data.shape,(m.get(w.data.shape)||0)+1),new Map())),
@@ -1378,7 +1463,7 @@ try{ const saved=JSON.parse(localStorage.getItem(LEARN_KEY)||'null');
 let lastBuildKind=null, lastBuildText='';
 function learnSave(){ try{localStorage.setItem(LEARN_KEY,JSON.stringify(learnState));}catch{}
   renderLearnPanel();
-  if(remoteMode==='host') broadcastGuests({t:'learn',learn:learnSummary()}); }
+  if(remoteMode==='host') broadcastGuests({t:'learn',learn:learnSummary(),hostAi:hostAiInfo()}); }
 function learnSummary(){ return {prefs:learnState.prefs,likes:learnState.likes,
   notes:learnState.notes.slice(-6),builds:learnState.builds,ratings:learnState.ratings}; }
 function learnText(){
@@ -1475,6 +1560,152 @@ function applyPlan(plan){
   }
   lastAiBatch=ids; return ids.length;
 }
+
+// ---------- AI PROVIDERS: host-shared key / own key / Ollama / free cloud ----------
+// Key lives ONLY in this device's localStorage. Guests in 'host' mode send
+// just {text,x,z,yaw,name} to the host; host calls the provider locally and
+// the resulting build syncs back. Raw key never enters room traffic.
+const AI_CFG_KEY='vibe-ai-cfg-v1';
+let aiCfg={mode:'host',base:'https://openrouter.ai/api/v1',model:'openrouter/free',key:'',share:true};
+try{ const s=JSON.parse(localStorage.getItem(AI_CFG_KEY)||'null'); if(s) aiCfg={...aiCfg,...s}; }catch{}
+let hostAiRemote=null, providerMock=null;
+function aiCfgSave(){ try{localStorage.setItem(AI_CFG_KEY,JSON.stringify(aiCfg));}catch{}
+  if(remoteMode==='host') broadcastGuests({t:'hostai',hostAi:hostAiInfo()}); renderAiPanel(); }
+function redactKey(s){ s=String(s||''); if(aiCfg.key) s=s.split(aiCfg.key).join('[key hidden]');
+  return s.replace(/sk-[A-Za-z0-9_-]{8,}/g,'[key hidden]').slice(0,240); }
+function providerLabel(){
+  if(aiCfg.mode==='own'||aiCfg.mode==='host') return aiCfg.key?('🔑 '+(aiCfg.model||'API model')):null;
+  if(aiCfg.mode==='ollama') return '💻 Ollama '+(ollama.model||'');
+  if(aiCfg.mode==='free') return '🆓 Pollinations free cloud';
+  return '🧱 built-in architect';
+}
+function hostAiInfo(){ return {sharing:aiCfg.share!==false,
+  label:aiCfg.key?('host key · '+(aiCfg.model||'API')):(ollama.status==='online'?'host Ollama · '+ollama.model:'host free/built-in fallback')}; }
+function guestAiPayload(text){ return {t:'ai',text:String(text).slice(0,500),
+  x:rig.position.x,z:rig.position.z,yaw,name:myName}; } // NOTE: no key/config, by design
+function architectPrompts(text){
+  const sys=`You are the AI architect inside "Vibe Game Maker", a 3D sandbox game.
+You design ONE build as JSON parts. The player must be able to WALK INTO and STAND ON it.
+Game rules you must obey:
+- Units are metres. Player is 1.7m tall, jumps ~1.1m, steps up 0.6m. Doorways >=1.1m wide, >=2.2m tall.
+- Local coords: x=right, z=away from player (front of build at negative z), y=UP, y is the CENTRE of each part.
+- Every floor/roof/platform top must be reachable by stairs/ramps with steps <=0.55m rise, or be <=0.6m above ground.
+- Walls: box parts, thickness 0.25-0.4. Floors: flat box slabs. Roofs: box slabs with rx tilt or wedge parts.
+- sx,sy,sz are FULL sizes in metres. Shapes: ${PLAN_SHAPES.join(', ')}. Materials: ${PLAN_MATS.join(', ')}.
+- glass parts are see-through windows (solid:false). Decorations solid:false. Everything else solid:true.
+- 25-110 parts. Detailed and furnished beats big and empty: floors, walls, door, windows, roof, interior furniture, stairs, path, trees/lamps.
+- Respect the learned taste in the user message (size scale, detail, favourite colour).
+Reply ONLY with JSON: {"say":"one sentence naming what you built and its best features","dist":11,"parts":[{"shape":"box","color":"#f2d8a7","mat":"plaster","x":0,"y":1.6,"z":3.5,"sx":9,"sy":3.2,"sz":0.3,"ry":0,"rx":0,"solid":true,"role":"back wall"}]}`;
+  const user=`Request: "${text}"\nWorld state: ${JSON.stringify(worldSummary())}\nDesign the build now. JSON only.`;
+  return {sys,user};
+}
+function parsePlanContent(content){
+  const m=String(content||'').match(/\{[\s\S]*\}/);
+  if(!m) throw new Error('no JSON in model reply');
+  const plan=validatePlan(JSON.parse(m[0]));
+  if(!plan) throw new Error('empty/invalid plan');
+  return plan;
+}
+async function chatComplete({base,model,key,sys,user,timeout=120000}){
+  if(providerMock) return providerMock({base,model,hasKey:!!key,sys,user});
+  const url=String(base||'').replace(/\/+$/,'')+'/chat/completions';
+  const r=await fetchTimeout(url,{method:'POST',
+    headers:{'content-type':'application/json',...(key?{authorization:'Bearer '+key}:{})},
+    body:JSON.stringify({model,temperature:.45,max_tokens:4096,
+      messages:[{role:'system',content:sys},{role:'user',content:user}]})},timeout);
+  const txt=await r.text();
+  if(!r.ok) throw new Error('provider http '+r.status+': '+redactKey(txt.slice(0,160)));
+  let j; try{j=JSON.parse(txt);}catch{ return txt; }
+  return (j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||j.response||txt;
+}
+async function planWithProvider(text){
+  const {sys,user}=architectPrompts(text);
+  const mode=aiCfg.mode;
+  aiStatus('🧠 AI is designing "'+text.slice(0,50)+'" (knows the world + your taste)…');
+  // explicit guest/host choices first
+  if(mode==='own'){
+    if(!aiCfg.key) throw new Error('no API key pasted yet (🧠 AI brain)');
+    return {plan:parsePlanContent(await chatComplete({base:aiCfg.base,model:aiCfg.model,key:aiCfg.key,sys,user})),
+      label:'🔑 '+(aiCfg.model||'your API model')};
+  }
+  if(mode==='free'){
+    return {plan:parsePlanContent(await chatComplete({base:'https://text.pollinations.ai',model:'openai',key:'',sys,user,timeout:180000})),
+      label:'🆓 Pollinations free cloud (no key)'};
+  }
+  if(mode==='ollama'){
+    if(!(await detectOllama())) throw new Error('Ollama offline on this device');
+    return {plan:await planWithOllama(text),label:'💻 Ollama '+ollama.model};
+  }
+  // host mode on the host device (or solo): key -> Ollama -> free -> error(builtin)
+  const errors=[];
+  if(aiCfg.key){ try{ return {plan:parsePlanContent(await chatComplete(
+      {base:aiCfg.base,model:aiCfg.model,key:aiCfg.key,sys,user})),
+      label:'👑 host AI · '+(aiCfg.model||'API model')}; }catch(e){ errors.push(redactKey(e.message)); } }
+  if(await detectOllama()){ try{ return {plan:await planWithOllama(text),
+      label:'👑 host Ollama · '+ollama.model}; }catch(e){ errors.push(redactKey(e.message)); } }
+  try{ return {plan:parsePlanContent(await chatComplete(
+      {base:'https://text.pollinations.ai',model:'openai',key:'',sys,user,timeout:180000})),
+      label:'🆓 free cloud (no host key set)'}; }catch(e){ errors.push(redactKey(e.message)); }
+  throw new Error(errors.join(' · ')||'no AI provider available');
+}
+async function testProvider(){
+  const st=document.getElementById('aiproviderstatus');
+  const say=m=>{ if(st)st.textContent=m; chatLine('🧠',m); };
+  try{
+    if(aiCfg.mode==='builtin') return say('🧱 Built-in architect selected — works offline, no test needed.');
+    if(aiCfg.mode==='ollama'){ const ok=await detectOllama(true);
+      return say(ok?'🟢 Ollama online: '+ollama.model:'⚪ Ollama offline — install from ollama.com, run: ollama pull qwen2.5:7b'); }
+    if(aiCfg.mode==='free'){ say('⏳ Testing free cloud (can take ~45s)…');
+      const c=await chatComplete({base:'https://text.pollinations.ai',model:'openai',key:'',
+        sys:'Reply with exactly: OK',user:'ping',timeout:180000});
+      return say('🟢 Free cloud works: '+String(c).slice(0,40)); }
+    if(!aiCfg.key) return say('⚪ No API key pasted. Host: paste one key here and guests use your AI free. Or pick Free cloud / Ollama.');
+    say('⏳ Testing '+(aiCfg.model||'model')+'…');
+    const c=await chatComplete({base:aiCfg.base,model:aiCfg.model,key:aiCfg.key,
+      sys:'Reply with exactly: OK',user:'ping',timeout:60000});
+    say('🟢 AI works ('+(aiCfg.model||'model')+'): '+String(c).slice(0,40)+' — guests on Host AI now use this, key stays here.');
+  }catch(e){ say('🔴 AI test failed: '+redactKey(e.message||e)); }
+}
+function renderAiPanel(){
+  document.querySelectorAll('input[name=aimode]').forEach(r=>r.checked=r.value===aiCfg.mode);
+  const set=(id,v)=>{const e=document.getElementById(id); if(e&&document.activeElement!==e)e.value=v||'';};
+  set('aibase',aiCfg.base); set('aimodel',aiCfg.model); set('aikey',aiCfg.key);
+  const sh=document.getElementById('sharehostai'); if(sh)sh.checked=aiCfg.share!==false;
+  const info=document.getElementById('hostaiinfo');
+  if(info) info.textContent=remoteMode==='guest'
+    ?('👑 Host AI: '+(hostAiRemote?(hostAiRemote.sharing?hostAiRemote.label+' — you need no key':'sharing OFF by host'):'waiting for host info…'))
+    :('👑 You are host/solo: '+(aiCfg.key?('guests will use your key model '+(aiCfg.model||'')):'paste a key above and guests use it free, or they ride Ollama/free/built-in'));
+}
+function wireProviderPanel(){
+  document.querySelectorAll('input[name=aimode]').forEach(r=>r.onchange=()=>{
+    aiCfg.mode=r.value; aiCfgSave();
+    chatLine('🧠','AI mode: '+({host:"👑 Host's AI",own:'🔑 my API key',ollama:'💻 my Ollama',free:'🆓 free cloud',builtin:'🧱 built-in'})[aiCfg.mode]); });
+  const bind=(id,k)=>{ const e=document.getElementById(id); if(e)e.onchange=()=>{aiCfg[k]=e.value.trim();aiCfgSave();}; };
+  bind('aibase','base'); bind('aimodel','model'); bind('aikey','key');
+  const sh=document.getElementById('sharehostai');
+  if(sh)sh.onchange=()=>{aiCfg.share=sh.checked;aiCfgSave();};
+  const show=document.getElementById('aikeyshow');
+  if(show)show.onclick=()=>{const e=document.getElementById('aikey');
+    e.type=e.type==='password'?'text':'password'; show.textContent=e.type==='password'?'👁️ Show':'🙈 Hide';};
+  const clr=document.getElementById('aikeyclear');
+  if(clr)clr.onclick=()=>{aiCfg.key='';aiCfgSave();renderAiPanel();chatLine('🧠','API key cleared from this device.');};
+  const preset=document.getElementById('aifreepreset');
+  if(preset)preset.onclick=()=>{aiCfg.base='https://openrouter.ai/api/v1';aiCfg.model='openrouter/free';
+    if(aiCfg.mode==='host'||aiCfg.mode==='builtin')aiCfg.mode='own'; aiCfgSave();renderAiPanel();
+    chatLine('🆓','OpenRouter free preset set. Get a free key at openrouter.ai/settings/keys, paste it above — free models ~50/day.');};
+  const fetchBtn=document.getElementById('aimodelfetch');
+  if(fetchBtn)fetchBtn.onclick=async()=>{ const st=document.getElementById('aiproviderstatus');
+    try{ const r=await fetchTimeout(String(aiCfg.base).replace(/\/+$/,'')+'/models',
+        {headers:aiCfg.key?{authorization:'Bearer '+aiCfg.key}:{}},20000);
+      if(!r.ok)throw new Error('http '+r.status);
+      const j=await r.json(); const ids=(j.data||j.models||[]).map(m=>m.id||m.name).filter(Boolean).slice(0,200);
+      document.getElementById('aimodels').innerHTML=ids.map(id=>`<option value="${id.replace(/"/g,'')}">`).join('');
+      if(st)st.textContent='📋 '+ids.length+' models loaded — pick/type one above.';
+    }catch(e){ if(st)st.textContent='🔴 Model fetch failed: '+redactKey(e.message||e); } };
+  const test=document.getElementById('aiproviderttest'); if(test)test.onclick=testProvider;
+  renderAiPanel();
+}
+
 async function planWithOllama(text){
   const sys=`You are the AI architect inside "Vibe Game Maker", a 3D sandbox game.
 You design ONE build as JSON parts. The player must be able to WALK INTO and STAND ON it.
@@ -1547,7 +1778,7 @@ function wireAiPanel(){
   $('ratedown').onclick=()=>aiReply(rateLastBuild(false));
   $('learnreset').onclick=()=>{ learnState={prefs:{scale:1,detail:1,color:null},likes:{},dislikes:{},notes:[],builds:0,ratings:0};
     learnSave(); aiReply('🧠 Memory wiped — fresh brain. Teach me again with 👍/👎 and corrections.'); };
-  detectOllama(); renderLearnPanel();
+  detectOllama(); renderLearnPanel(); wireProviderPanel();
 }
 
 // speech recognition (Chrome/Quest Browser where supported; typed fallback otherwise)
@@ -1859,6 +2090,7 @@ renderer.setAnimationLoop(()=>{
     a.position.lerp(a.userData.target,.25);
     a.rotation.y=a.userData.ry||0;
   }
+  tickFps();
   renderer.render(scene,camera);
 });
 addEventListener('resize',()=>{
