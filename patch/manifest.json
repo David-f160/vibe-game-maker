@@ -1,22 +1,22 @@
 {
-  "version": "1.4.2",
-  "notes": "Bulletproof Host v1.4.2: instant join, no CDN anywhere, visible signaling, stale-patch shadow fix",
-  "publishedAt": "2026-12-24T07:38:16.146Z",
+  "version": "1.5.0",
+  "notes": "AI understands commands v1.5.0: house/car/parkour/enemies/remove/recolor/resize exact replies",
+  "publishedAt": "2026-12-24T07:58:45.671Z",
   "files": {
     "game.js": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/game.js",
-      "sha256": "bd6ca11008285d1ad8ac71ccb5da8fd6e9a13852cba82d309377ca6ddb53ecea",
-      "bytes": 50732
+      "sha256": "250e7dc8513ad61dde5f6a04b1c1385a58f9e88a13bd349cfd8146a611a939cc",
+      "bytes": 76826
     },
     "index.html": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/index.html",
-      "sha256": "dfe9326a99b5a2a6e3a612ec7ae8725f6ee13fb58a1c8c7d5a8caed9c3f6dabb",
-      "bytes": 96599
+      "sha256": "26b89fbaa72dc3f08e2b22834b038513a2d1656a6f68db525eddb0e944e3e392",
+      "bytes": 96648
     },
     "version.json": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/version.json",
-      "sha256": "b8cbfa6d0e44dead427c23fb890b5400bbad1cf593dbf9f7bd764786fc8d5782",
-      "bytes": 111
+      "sha256": "b93cbe66be668689597f9d956537a9ce17b0a8e6b79735f9a42b3cc425c523ec",
+      "bytes": 137
     }
   }
 }

@@ -43,6 +43,7 @@ const SHAPES = {
   bounce:   { label:'🌀 Bounce',   geo:()=>new THREE.CylinderGeometry(.8,.9,.3,20) },
   lava:     { label:'🌋 Lava',     geo:()=>new THREE.CylinderGeometry(.9,.9,.18,20), emissive:0xff4400 },
   gem:      { label:'✨ Gem',      geo:()=>new THREE.OctahedronGeometry(.35), emissive:0x00ccff, spin:true },
+  enemy:    { label:'👾 Enemy',   geo:()=>new THREE.IcosahedronGeometry(.68,0), emissive:0xff2233 },
   portal:   { label:'🌀 Portal',   geo:()=>new THREE.TorusGeometry(1.1,.16,12,32), emissive:0xaa44ff, spin:true },
 };
 const geoCache = {}, matCache = {};
@@ -96,12 +97,16 @@ function sendAction(action, extra={}, exceptId){
   if(serverJoined) return post('/api/action', { action, ...extra });
   return Promise.resolve({ok:true});
 }
-function place(shape, color, x, y, z, s=1){
-  const o = { id: crypto.randomUUID(), shape, color, x:+x.toFixed(2), y:+y.toFixed(2), z:+z.toFixed(2), s, ry:Math.random()*Math.PI };
+function place(shape, color, x, y, z, s=1, ry, tag){
+  const o = { id: crypto.randomUUID(), shape, color, x:+x.toFixed(2), y:+y.toFixed(2), z:+z.toFixed(2), s, ry:ry!=null?ry:Math.random()*Math.PI, ...(tag?{tag}:{}) };
   addObject(o); sendAction('add', { object:o });
   return o;
 }
-function chatLine(name, text){ chatHistory.push({name,text}); chatHistory=chatHistory.slice(-50);
+let lastChatKey='', lastChatAt=0;
+function chatLine(name, text){ const k=(text.length>25?'':name+'|')+text, now=Date.now();
+  if(k===lastChatKey && now-lastChatAt<6000) return; // server echo of own line
+  lastChatKey=k; lastChatAt=now;
+  chatHistory.push({name,text}); chatHistory=chatHistory.slice(-50);
   const d = document.createElement('div');
   d.textContent = `${name}: ${text}`;
   $('chatlog').appendChild(d); $('chatlog').scrollTop = 1e6;
@@ -168,6 +173,7 @@ async function join(name, code=''){
     es.addEventListener('chat', e=>{ const m=JSON.parse(e.data); chatLine(m.name,m.text); broadcastGuests({t:'chat',name:m.name,text:m.text}); });
     es.addEventListener('voice-signal', e=>onVoiceSignal(JSON.parse(e.data)));
     es.addEventListener('update', e=>onLiveUpdate(JSON.parse(e.data)));
+    es.addEventListener('env', e=>applyEnv(JSON.parse(e.data),false));
     es.onerror = ()=>{ $('status').textContent='🟡 reconnecting…'; };
     setInterval(()=>{ if(myId) post('/api/state',{ id:myId, x:rig.position.x, y:rig.position.y+1.7, z:rig.position.z, ry:yaw }); }, 150);
   } else {
@@ -226,6 +232,7 @@ function handleGuestData(gid,gp,conn,d){
     else if(action==='remove') removeObject(extra.id);
     else if(action==='load'&&Array.isArray(extra.objects)) loadWorld(extra.objects.slice(0,800));
     else if(action==='clear') loadWorld([]);
+    else if(action==='env') applyEnv(extra,false);
     else if(action==='chat'){ chatLine(extra.name||gp.name, String(extra.text||'').slice(0,200)); }
     // relay to LAN server + other guests (not back to sender)
     if(action==='chat') broadcastGuests({t:'chat',name:extra.name||gp.name,text:extra.text},gid);
@@ -251,6 +258,7 @@ function joinRemoteGuest(name, code){
         else if(action==='remove') removeObject(extra.id);
         else if(action==='load') loadWorld(extra.objects||[]);
         else if(action==='clear') loadWorld([]);
+        else if(action==='env') applyEnv(extra,false);
         else if(action==='chat') chatLine(extra.name||'Player',extra.text||''); }
       else if(d.t==='update') onLiveUpdate(d);
     });
@@ -545,7 +553,7 @@ function buildWorld(promptText){
   scene.background.set(th.sky); scene.fog.color.set(th.sky);
   ground.material.color.set(th.ground);
   const objs = [];
-  const add=(shape,x,y,z,s=1,color)=>objs.push({id:crypto.randomUUID(),shape,
+  const add=(shape,x,y,z,s=1,color)=>objs.push({id:crypto.randomUUID(),shape,tag:'world',
     color:color||th.colors[Math.floor(rnd()*th.colors.length)],x,y,z,s,ry:rnd()*Math.PI});
   const tall = /mountain|tower|climb|sky/.test(t);
   // platform spiral / mountain path
@@ -593,7 +601,8 @@ $('template').onchange=e=>{ if(!e.target.value)return;
   const objs=template(e.target.value); loadWorld(objs); sendAction('load',{objects:objs}); e.target.value=''; };
 $('clear').onclick=()=>{ loadWorld([]); sendAction('clear'); };
 function sendChat(){ const v=$('chatin').value.trim(); if(!v)return; $('chatin').value='';
-  if(!serverJoined) chatLine(myName,v); sendAction('chat',{id:myId,name:myName,text:v}); }
+  if(!serverJoined) chatLine(myName,v); sendAction('chat',{id:myId,name:myName,text:v});
+  if(isAiCommand(v)) setTimeout(()=>aiCommand(v,'chat'),60); }
 $('send').onclick=sendChat;
 $('chatin').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
 
@@ -633,6 +642,7 @@ function showAiBubble(text){
 }
 function aiReply(text){
   chatLine('🤖 AI', text);
+  sendAction('chat',{id:myId,name:'🤖 AI',text});
   aiStatus('🤖 '+text);
   showAiBubble(text);
   if(aiVoiceOn && 'speechSynthesis' in window){
@@ -649,42 +659,441 @@ $('aivoicebtn').onclick=()=>{
   $('aivoicebtn').textContent = aiVoiceOn?'🔊 AI voice':'🔇 AI voice';
   if(!aiVoiceOn && 'speechSynthesis' in window) speechSynthesis.cancel();
 };
-// remix: add stuff to the current world instead of rebuilding it
-function aiRemix(t){
-  const colors=['#ff6b9d','#ffa502','#7bed9f','#70a1ff','#e056fd','#feca57'];
-  const want=[];
-  const rules=[[/tree|forest/, 'tree', 14],[/bounce|jelly|trampoline/,'bounce',6],
-    [/lava|fire/,'lava',8],[/gem|crystal|diamond/,'gem',8],[/ring|donut/,'torus',6],
-    [/ball|sphere/,'sphere',10],[/portal/,'portal',1],[/cone|mountain/,'cone',8],
-    [/pillar|tower/,'cylinder',8],[/ramp/,'ramp',5],[/box|block/,'box',10]];
-  for(const [re,shape,n] of rules) if(re.test(t)) want.push([shape,n]);
-  if(!want.length) want.push(['crystal',8],['sphere',6]);
-  let added=0;
-  for(const [shape,n] of want) for(let i=0;i<n;i++){
-    const a=Math.random()*Math.PI*2, r=5+Math.random()*30;
-    place(shape, colors[Math.floor(Math.random()*colors.length)],
-      Math.cos(a)*r, shape==='tree'?1.2:shape==='portal'?2.2:.6, Math.sin(a)*r, .9+Math.random()*1.4);
-    added++;
-  }
-  return added;
+// ---------- AI command engine (chat + prompt + voice all land here) ----------
+// Understands specific commands and does them NEAR the player, then replies
+// naming exactly what changed. Not a cloud LLM: a real intent parser over the
+// game's shapes/structures, so "build a red house" builds a red house in
+// front of you instead of scattering 14 random things.
+const AI_COLORS={red:'#e84118',orange:'#ff9f43',yellow:'#feca57',gold:'#f6b93b',green:'#27ae60',
+  blue:'#54a0ff',purple:'#a55eea',pink:'#fd79a8',white:'#f5f6fa',black:'#2f3542',brown:'#8b5a2b',
+  cyan:'#00d2d3',teal:'#1dd1a1',gray:'#95a5a6',grey:'#95a5a6',silver:'#dfe6e9',lime:'#badc58',magenta:'#e056fd'};
+const AI_SHAPES=[ // [words, shape, singular, plural]
+  [/\b(enemies|enemy|monsters?|zombies?|creepers?|bad guys?)\b/,'enemy','enemy','enemies'],
+  [/\b(bounce pads?|trampolines?|jelly pads?)\b/,'bounce','bounce pad','bounce pads'],
+  [/\b(trees?|pines?)\b/,'tree','tree','trees'],
+  [/\b(gems?|diamonds?|jewels?)\b/,'gem','gem','gems'],
+  [/\b(crystals?)\b/,'crystal','crystal','crystals'],
+  [/\b(portals?|gates?)\b/,'portal','portal','portals'],
+  [/\b(lava|fire pits?)\b/,'lava','lava pool','lava pools'],
+  [/\b(ramps?|slides?)\b/,'ramp','ramp','ramps'],
+  [/\b(rings?|donuts?|hoops?)\b/,'torus','ring','rings'],
+  [/\b(pillars?|columns?|cylinders?)\b/,'cylinder','pillar','pillars'],
+  [/\b(cones?|spikes?)\b/,'cone','cone','cones'],
+  [/\b(balls?|spheres?|orbs?)\b/,'sphere','ball','balls'],
+  [/\b(boxes|box|blocks?|cubes?|platforms?)\b/,'box','box','boxes'],
+];
+let lastAiCommand='', lastAiBatch=[], aiUndoStack=[], playerSpeedMul=1, playerJumpVel=6.2, enemyBumpAt=0;
+const aiRnd=(a,b)=>a+Math.random()*(b-a);
+function aiFront(dist=7){ const f={x:-Math.sin(yaw),z:-Math.cos(yaw)}, r={x:Math.cos(yaw),z:-Math.sin(yaw)};
+  return {cx:rig.position.x+f.x*dist, cz:rig.position.z+f.z*dist, f, r}; }
+function aiCount(t, def=1){
+  const m=t.match(/\b(\d{1,3})\b/); if(m) return Math.min(40,Math.max(1,+m[1]));
+  const words={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,
+    fifteen:15,twenty:20,couple:2,few:3,some:5,several:6,many:12,lots:14,tons:16};
+  for(const [w,n] of Object.entries(words)) if(new RegExp('\\b'+w+'\\b').test(t)) return n;
+  if(/\b(a|an|one)\b/.test(t)) return 1;
+  return def;
 }
-function aiBuild(raw, source='typed'){
-  const p=(raw||'').trim(); if(!p) return;
-  const t=p.toLowerCase();
+function aiColor(t){ for(const [name,hex] of Object.entries(AI_COLORS))
+  if(new RegExp('\\b'+name+'\\b').test(t)) return {name,hex}; return null; }
+function aiShape(t){ for(const [re,shape,one,many] of AI_SHAPES) if(re.test(t)) return {shape,one,many}; return null; }
+function aiScale(t){ if(/\b(huge|giant|massive|enormous)\b/.test(t))return 2.6;
+  if(/\b(big|large)\b/.test(t))return 1.8; if(/\b(tiny|mini)\b/.test(t))return .45;
+  if(/\b(small|little)\b/.test(t))return .7; return 1; }
+function aiY(shape,s){ return shape==='tree'?1.2*s:shape==='portal'?1.5*s:shape==='lava'?.12:
+  shape==='bounce'?.25:shape==='enemy'?.8*s:.6*s; }
+function aiSnapshot(){ aiUndoStack.push({objects:[...world.values()].map(w=>({...w.data})),
+    sky:'#'+scene.background.getHexString(), ground:'#'+ground.material.color.getHexString()});
+  aiUndoStack=aiUndoStack.slice(-12); }
+function aiSyncWorld(){ sendAction('load',{objects:[...world.values()].map(w=>w.data)}); }
+function aiTargets(t){
+  let list=[...world.values()].map(w=>w.data);
+  const sh=aiShape(t), col=aiColor(t);
+  if(sh) list=list.filter(o=>o.shape===sh.shape);
+  if(/\b(red|orange|yellow|gold|green|blue|purple|pink|white|black|brown|cyan|teal|gray|grey|silver|lime|magenta)\b/.test(t)
+     && col && !/\b(to|into)\s+(red|orange|yellow|gold|green|blue|purple|pink|white|black|brown|cyan|teal|gray|grey|silver|lime|magenta)\b/.test(t))
+    list=list.filter(o=>o.color.toLowerCase()===col.hex);
+  list.sort((a,b)=>Math.hypot(a.x-rig.position.x,a.z-rig.position.z)-Math.hypot(b.x-rig.position.x,b.z-rig.position.z));
+  return {list,sh,col};
+}
+function aiPick(t, defN){
+  const {list,sh,col}=aiTargets(t);
+  if(/\b(all|every|everything)\b/.test(t)) return {picked:list,sh,col,all:true};
+  if(/\b(last|that|it|nearest|closest)\b/.test(t) && !/\d/.test(t))
+    return {picked:list.slice(0,1),sh,col};
+  const hasCount=/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|couple|few|some|several)\b/.test(t);
+  if(sh && !hasCount && t.includes(sh.many)) return {picked:list,sh,col,all:true};
+  const n=aiCount(t,defN);
+  return {picked:list.slice(0,n),sh,col};
+}
+function aiDescribe(picked,sh){
+  if(sh) return picked.length===1?`the nearest ${sh.one}`:`${picked.length} ${sh.many}`;
+  return picked.length===1?'the nearest thing':`${picked.length} nearest things`;
+}
+// place shapes in a visible arc/ring near the player (never random far scatter)
+function aiAddShapes(t, sh, n, col, scale){
+  const ids=[]; const around=/\b(around|surround|ring|circle)\b/.test(t)||sh.shape==='enemy';
+  const everywhere=/\b(everywhere|all over|random)\b/.test(t);
+  const {cx,cz,f,r}=aiFront(6.5);
+  for(let i=0;i<n;i++){
+    let x,z;
+    if(everywhere){ const a=Math.random()*6.28,d=aiRnd(5,32);
+      x=rig.position.x+Math.cos(a)*d; z=rig.position.z+Math.sin(a)*d; }
+    else if(around){ const a=(i/n)*6.28+.4, d=5.5;
+      x=rig.position.x+Math.cos(a)*d; z=rig.position.z+Math.sin(a)*d; }
+    else { const cols=Math.ceil(Math.sqrt(n)), row=Math.floor(i/cols), c=i%cols;
+      const side=(c-(cols-1)/2)*2.3, fwd=row*2.3;
+      x=cx+r.x*side+f.x*fwd; z=cz+r.z*side+f.z*fwd; }
+    const s=scale*aiRnd(.9,1.15);
+    const color=col?col.hex:['#ff6b9d','#ffa502','#7bed9f','#70a1ff','#e056fd','#feca57'][i%6];
+    ids.push(place(sh.shape,color,x,aiY(sh.shape,s),z,s,undefined,'ai').id);
+  }
+  lastAiBatch=ids;
+  const where=everywhere?'all around the world':around?'in a ring around you':'right in front of you';
+  const what=n===1?`a ${col?col.name+' ':''}${sh.one}`:`${n} ${col?col.name+' ':''}${sh.many}`;
+  return `Spawned ${what} ${where}${sh.shape==='enemy'?' — they chase you, run! 👾':''}`;
+}
+// ---- structures: built piece by piece in front of the player ----
+function aiBuilder(dist=10, clearR=8, corridor=0){
+  const {cx,cz,f,r}=aiFront(dist); const ids=[]; let cleared=0;
+  for(const w of [...world.values()]){
+    const dx=w.data.x-cx, dz=w.data.z-cz;
+    const side=dx*r.x+dz*r.z, fwd=dx*f.x+dz*f.z;
+    const clearable=w.data.tag==='world'||!w.data.tag&&
+      ['sphere','cone','crystal','torus','gem','bounce'].includes(w.data.shape);
+    const hit=clearable&&(corridor ? (Math.abs(side)<corridor && fwd>-20 && fwd<20)
+                       : Math.hypot(dx,dz)<clearR);
+    if(hit){ removeObject(w.data.id); sendAction('remove',{id:w.data.id}); cleared++; } }
+  const add=(shape,color,side,fwd,y,s=1,ry=0)=>{
+    const o=place(shape,color,cx+r.x*side+f.x*fwd,y,cz+r.z*side+f.z*fwd,s,yaw+ry,'structure');
+    ids.push(o.id); return o; };
+  return {add,ids,cleared,done(detail){ lastAiBatch=ids;
+    return {count:ids.length,detail:detail+(cleared?`, cleared ${cleared} old things to make space`:'')}; }};
+}
+function aiStructure(kind,t,col){
+  const main=col?col.hex:null;
+  if(kind==='house'||kind==='treehouse'){
+    const b=aiBuilder(13,7.2), wall=main||'#f5cd79', roof='#e84118';
+    if(kind==='treehouse'){ b.add('cylinder','#8b5a2b',0,0,2.2,3); b.add('tree','#27ae60',0,0,6.4,2.6);
+      for(let i=0;i<5;i++) b.add('ramp','#a67c52',2.6,-2+i*.9,.5+i*.8,1.1); }
+    const y0=kind==='treehouse'?3.4:0;
+    for(let x=-2;x<=2;x++)for(let z=-2;z<=2;z++) b.add('box','#b08968',x*1.35,z*1.35,y0+.25,1.35);
+    for(let lvl=0;lvl<3;lvl++){ const y=y0+1.1+lvl*1.25;
+      for(let x=-2;x<=2;x++){ b.add('box',wall,x*1.35,2.7,y,1.3);
+        if(!(x===0&&lvl<2)) b.add('box',wall,x*1.35,-2.7,y,1.3); }
+      for(let z=-1;z<=1;z++){ b.add('box',wall,-2.7,z*1.35,y,1.3); b.add('box',wall,2.7,z*1.35,y,1.3); } }
+    b.add('box','#6d4c2f',0,-2.75,y0+1.15,1.25); // door
+    b.add('crystal','#74b9ff',-1.35,-2.85,y0+2.35,.8); b.add('crystal','#74b9ff',1.35,-2.85,y0+2.35,.8);
+    for(let i=0;i<5;i++){ b.add('ramp',roof,-2.7+i*1.35,-1.5,y0+4.6,1.7);
+      b.add('ramp',roof,-2.7+i*1.35,1.5,y0+4.6,1.7,Math.PI); }
+    for(let i=0;i<5;i++) b.add('box',roof,-2.7+i*1.35,0,y0+5.5,1.25);
+    b.add('cylinder','#95a5a6',1.9,1.6,y0+5.9,1.1);
+    b.add('gem','#ffeaa7',0,-3.6,y0+2.6,1.2);
+    if(kind==='house'){ b.add('tree','#27ae60',-4.6,-1,1.5,1.6); b.add('tree','#27ae60',4.6,-.4,1.5,1.4);
+      for(let i=0;i<3;i++) b.add('cylinder','#dfe6e9',0,-4.4-i*1.5,.15,1.1); }
+    return b.done(`walls, ${kind==='treehouse'?'a giant tree + ladder ramps, ':''}roof, door, 2 windows, chimney${kind==='house'?', path + 2 trees':''}`);
+  }
+  if(kind==='car'){
+    const b=aiBuilder(9,6), body=main||'#e84118';
+    for(let i=0;i<4;i++) b.add('box',body,0,-2.4+i*1.55,.85,1.55);
+    b.add('box',body,0,-.4,1.95,1.45); b.add('box',body,0,1.05,1.95,1.45);
+    b.add('crystal','#74b9ff',0,-1.35,1.95,1); b.add('crystal','#74b9ff',0,2,1.95,1);
+    for(const [sx,sz] of [[-1.15,-2.2],[1.15,-2.2],[-1.15,2.2],[1.15,2.2]]){
+      b.add('torus','#2f3542',sx,sz,.62,1.05,Math.PI/2); b.add('sphere','#dfe6e9',sx,sz,.62,.5); }
+    b.add('gem','#ffeaa7',-.7,-3.35,.95,.8); b.add('gem','#ffeaa7',.7,-3.35,.95,.8);
+    b.add('box','#2f3542',0,3.15,1.75,1.5); b.add('cylinder','#95a5a6',.7,3.3,.5,.7);
+    return b.done('body, cabin, windows, 4 wheels, headlights + spoiler');
+  }
+  if(kind==='parkour'){
+    const b=aiBuilder(23,0,4.6), cols=['#ff6b9d','#ffa502','#7bed9f','#70a1ff','#e056fd'];
+    for(let i=0;i<12;i++){ const side=Math.sin(i*1.15)*3.2, y=.7+i*.62;
+      b.add(i%3===2?'cylinder':'box',cols[i%5],side,-16+i*2.9,y,1.9);
+      if(i%3===1) b.add('gem','#00e5ff',side,-16+i*2.9,y+1.15,1);
+      if(i===4||i===8) b.add('bounce','#e056fd',side+2.6,-16+i*2.9,.3,1.5); }
+    b.add('portal','#aa44ff',0,19,8.6,1.8);
+    for(let i=0;i<6;i++) b.add('lava','#ff4400',i%2?6.5:-6.5,-12+i*6,.12,2.2);
+    return b.done('12 climbing platforms, gems, 2 bounce pads, lava below, portal at the top');
+  }
+  if(kind==='castle'||kind==='tower'){
+    const b=aiBuilder(14,8.2), stone=main||'#bdc3c7';
+    if(kind==='tower'){ for(let i=0;i<7;i++) b.add('cylinder',stone,0,0,.9+i*1.55,2.6-i*.16);
+      for(let i=0;i<6;i++){ const a=i*1.05; b.add('box','#f39c12',Math.cos(a)*3.1,Math.sin(a)*3.1,1.2+i*1.55,1.5);
+        b.add('gem','#00e5ff',Math.cos(a)*3.1,Math.sin(a)*3.1,2.2+i*1.55,.9); }
+      b.add('cone','#e84118',0,0,12.4,2.2); b.add('portal','#aa44ff',0,-3.6,1.7,1.6);
+      return b.done('7 stacked levels, spiral gem platforms, cone roof + portal door'); }
+    for(const [sx,sz] of [[-4.5,-4.5],[4.5,-4.5],[-4.5,4.5],[4.5,4.5]]){
+      b.add('cylinder',stone,sx,sz,2.4,2.5); b.add('cone','#8e44ad',sx,sz,5.9,2.1);
+      b.add('gem','#ffeaa7',sx,sz,7.4,.9); }
+    for(let i=-3;i<=3;i++){ if(i!==0)b.add('box',stone,i*1.35,-4.5,1.6,1.5);
+      b.add('box',stone,i*1.35,4.5,1.6,1.5); b.add('box',stone,-4.5,i*1.35,1.6,1.5);
+      b.add('box',stone,4.5,i*1.35,1.6,1.5); }
+    b.add('portal','#aa44ff',0,-4.5,1.8,1.7); b.add('crystal','#74b9ff',0,0,3.4,1.6);
+    return b.done('4 towers with purple roofs, stone walls, portal gate + crystal heart');
+  }
+  if(kind==='bridge'){
+    const b=aiBuilder(16,0,3.6);
+    for(let i=0;i<11;i++){ b.add('box','#a67c52',0,-10.5+i*2.1,1.15,1.9);
+      if(i%2===0){ b.add('cylinder','#8b5a2b',-1.5,-10.5+i*2.1,1.9,.9); b.add('cylinder','#8b5a2b',1.5,-10.5+i*2.1,1.9,.9); }
+      if(i%3===0) b.add('lava','#ff4400',i%2?4.5:-4.5,-10.5+i*2.1,.12,2.4); }
+    b.add('portal','#aa44ff',0,13.5,2.6,1.7);
+    return b.done('11 planks over lava, rail posts + portal at the far end');
+  }
+  if(kind==='stairs'){
+    const b=aiBuilder(14,0,3.4), cols=['#ff6b9d','#ffa502','#7bed9f','#70a1ff','#e056fd','#feca57'];
+    for(let i=0;i<10;i++){ b.add('box',cols[i%6],0,-7.5+i*1.7,.55+i*.62,1.9);
+      if(i%3===2)b.add('gem','#00e5ff',0,-7.5+i*1.7,1.7+i*.62,.9); }
+    b.add('portal','#aa44ff',0,11,7.6,1.8);
+    return b.done('10 rainbow steps up to a portal');
+  }
+  if(kind==='pyramid'){
+    const b=aiBuilder(12,9), stone=main||'#eccc68';
+    for(let lvl=0;lvl<5;lvl++){ const n=5-lvl;
+      for(let x=0;x<n;x++)for(let z=0;z<n;z++)
+        b.add('box',stone,(x-(n-1)/2)*1.7,(z-(n-1)/2)*1.7,.7+lvl*1.25,1.65); }
+    b.add('crystal','#ffeaa7',0,0,7.6,1.5); b.add('portal','#aa44ff',0,-5.6,1.7,1.6);
+    return b.done('5 stone layers, golden crystal on top + portal door');
+  }
+  if(kind==='rocket'||kind==='ufo'){
+    const b=aiBuilder(11,8);
+    if(kind==='ufo'){ b.add('torus',main||'#95a5a6',0,0,3.2,4.2); b.add('sphere','#74b9ff',0,0,4,2.2);
+      for(let i=0;i<8;i++){const a=i/8*6.28;b.add('gem',i%2?'#ffeaa7':'#ff6b9d',Math.cos(a)*3.4,Math.sin(a)*3.4,2.7,.9);}
+      b.add('bounce','#e056fd',0,0,.3,1.8);
+      return b.done('hovering ring, glass dome, 8 lights + bounce pad underneath'); }
+    b.add('cylinder',main||'#dfe6e9',0,0,3.1,2.5); b.add('cone','#e84118',0,0,6.6,2.1);
+    b.add('crystal','#74b9ff',0,-1.35,4.2,1);
+    for(let i=0;i<3;i++){const a=i/3*6.28;b.add('cone','#e84118',Math.cos(a)*1.8,Math.sin(a)*1.8,1.3,1.4);}
+    b.add('bounce','#ffa502',0,0,.3,2); b.add('gem','#ffeaa7',0,-3.4,1,1.1);
+    return b.done('body, red nose + fins, window, launch bounce pad');
+  }
+  if(kind==='boat'){
+    const b=aiBuilder(12,9), hull=main||'#8b5a2b';
+    for(let i=0;i<5;i++){ const w=3-Math.abs(i-2)*.55;
+      for(let x=-1;x<=1;x++) b.add('box',hull,x*w*.75,-3.4+i*1.7,.8,1.6); }
+    b.add('cylinder','#6d4c2f',0,0,3.4,1); b.add('ramp','#f5f6fa',0,.9,4.1,2.6);
+    b.add('cone','#e84118',0,0,6,1); b.add('gem','#ffeaa7',0,-4.6,1.7,1);
+    for(let i=0;i<5;i++) b.add('sphere','#48dbfb',-5+i*2.5,4.8,.35,1.1);
+    return b.done('hull, mast, sail, flag + waves around it');
+  }
+  if(kind==='racetrack'){
+    const b=aiBuilder(14,10);
+    for(let i=0;i<22;i++){ const a=i/22*6.28;
+      b.add('box','#2f3542',Math.cos(a)*8,Math.sin(a)*5.5,.18,1.9,a);
+      if(i%3===0)b.add('cone','#ff6348',Math.cos(a)*9.6,Math.sin(a)*6.8,.7,.9); }
+    b.add('portal','#aa44ff',0,-5.5,1.8,1.6);
+    for(let i=0;i<4;i++)b.add('gem','#00e5ff',-3+i*2,0,1,.9);
+    return b.done('oval track, traffic cones, gems in the middle + start portal');
+  }
+  if(kind==='city'){
+    const b=aiBuilder(15,10.5), cols=['#95a5a6','#74b9ff','#fd79a8','#feca57','#a29bfe'];
+    let seedI=0;
+    for(let gx=-2;gx<=2;gx++)for(let gz=-1;gz<=1;gz++){ if(gx===0&&gz===0)continue;
+      const h=2+((gx*7+gz*13+20)%5), c=main||cols[seedI++%5];
+      for(let lvl=0;lvl<h;lvl++) b.add('box',c,gx*3.6,gz*3.8,.9+lvl*1.6,2.2);
+      b.add('gem','#ffeaa7',gx*3.6,gz*3.8,1+h*1.6,.8); }
+    for(let i=0;i<6;i++)b.add('tree','#27ae60',-9+i*3.6,-6.4,1.3,1.3);
+    return b.done('14 buildings with lit tops + a row of trees');
+  }
+  if(kind==='maze'){
+    const b=aiBuilder(13,8.6), wall=main||'#27ae60';
+    const rows=['#####','#...#','#.###','#...#','###.#','#...#','#####'];
+    rows.forEach((row,z)=>[...row].forEach((ch,x)=>{
+      if(ch==='#'&&!(z===6&&x===2)) b.add('box',wall,(x-2)*2.1,(z-3)*2.1,1.15,2); }));
+    b.add('gem','#00e5ff',0,0,1.2,1.5); b.add('portal','#aa44ff',0,-8.6,1.7,1.5);
+    return b.done('green walls, entrance at the front, gem in the center');
+  }
+  if(kind==='dragon'||kind==='robot'){
+    const b=aiBuilder(11,8), body=main||(kind==='dragon'?'#27ae60':'#95a5a6');
+    if(kind==='robot'){ b.add('box',body,0,0,2.6,2.4); b.add('box',body,0,0,4.9,1.7);
+      b.add('gem','#00e5ff',-.45,-.95,5.1,.55); b.add('gem','#00e5ff',.45,-.95,5.1,.55);
+      b.add('cylinder',body,-1.9,0,2.8,1.1); b.add('cylinder',body,1.9,0,2.8,1.1);
+      b.add('cylinder',body,-.8,0,.8,1); b.add('cylinder',body,.8,0,.8,1);
+      b.add('crystal','#e056fd',0,-1.35,2.7,1); b.add('cone','#e84118',0,0,6.3,.9);
+      return b.done('metal body, glowing eyes, arms, legs + crystal core'); }
+    for(let i=0;i<5;i++)b.add('sphere',body,0,2.8-i*1.45,1.7+Math.sin(i)*.35,1.9-i*.22);
+    b.add('box',body,0,-3.6,2.6,1.6); b.add('cone','#f5f6fa',-.6,-3.2,3.7,.7);
+    b.add('cone','#f5f6fa',.6,-3.2,3.7,.7); b.add('gem','#e84118',-.5,-4.45,2.8,.5);
+    b.add('gem','#e84118',.5,-4.45,2.8,.5);
+    b.add('ramp','#1dd1a1',-2.6,.4,3.1,2.6,.7); b.add('ramp','#1dd1a1',2.6,.4,3.1,2.6,-.7);
+    b.add('lava','#ff4400',0,-5.6,.5,1.5);
+    return b.done('body, horned head, red eyes, wings + fire breath pool');
+  }
+  if(kind==='mountain'){
+    const b=aiBuilder(15,9.5), rock=main||'#95a5a6';
+    b.add('cone',rock,0,0,4.6,6.5); b.add('cone','#f5f6fa',0,0,8.6,2.4);
+    b.add('cone',rock,-6,2.5,3,4.2); b.add('cone',rock,6,3,3.6,4.8);
+    for(let i=0;i<6;i++)b.add('box','#f39c12',Math.sin(i*1.2)*3.4,-4.6+i*1.35,.7+i*1.05,1.6);
+    b.add('gem','#00e5ff',0,-1,7.4,1.1); b.add('tree','#27ae60',-4.5,-4,1.4,1.6);
+    b.add('tree','#27ae60',4.8,-3.4,1.4,1.5);
+    return b.done('snowy peak, 2 side peaks, climbing path + trees');
+  }
+  return null;
+}
+const AI_STRUCTURES=[[/\btree ?house\b/,'treehouse','treehouse'],[/\bhouse\b|\bcabin\b|\bhome\b/,'house','house'],
+  [/\bcar\b|\btruck\b|\bvehicle\b/,'car','car'],[/\bparkour\b|\bobstacle course\b/,'parkour','parkour course'],
+  [/\bcastle\b/,'castle','castle'],[/\btower\b/,'tower','tower'],[/\bbridge\b/,'bridge','bridge'],
+  [/\bstairs?\b|\bstaircase\b/,'stairs','staircase'],[/\bpyramid\b/,'pyramid','pyramid'],
+  [/\brocket\b|\bspaceship\b/,'rocket','rocket'],[/\bufo\b|\bflying saucer\b/,'ufo','UFO'],
+  [/\bboat\b|\bship\b/,'boat','boat'],[/\brace ?track\b|\bracetrack\b/,'racetrack','race track'],
+  [/\bcity\b|\btown\b/,'city','city'],[/\bmaze\b/,'maze','maze'],[/\bdragon\b/,'dragon','dragon'],
+  [/\brobot\b/,'robot','robot'],[/\bmountain\b/,'mountain','mountain']];
+
+function isAiCommand(raw){
+  const t=' '+(raw||'').toLowerCase().trim()+' ';
+  if(/^\s*(ai|🤖)\b/.test(t)) return true;
+  if(/\b(build|make|create|spawn|add|put|place|give me|remove|delete|destroy|clear|undo|paint|change|turn|move|bring|help)\b/.test(t)
+     && (aiShape(t)||AI_STRUCTURES.some(([re])=>re.test(t))||/\b(world|sky|ground|bigger|smaller|faster|slower|jump|everything|all|that|it|more|again|night|day)\b/.test(t)))
+    return true;
+  if(/\b(bigger|smaller|more|again)\b/.test(t)&&t.trim().split(/\s+/).length<=4) return true;
+  return false;
+}
+function aiCommand(raw, source='typed'){
+  const p=(raw||'').trim(); if(!p) return '';
+  let t=p.toLowerCase().replace(/^(ai|🤖)[,:]?\s+/,'')
+    .replace(/^(please|can you|could you|will you|hey)\s+/,'').trim();
   $('prompt').value=p;
-  if(/^(clear|delete everything|wipe|empty)/.test(t)){
-    loadWorld([]); sendAction('clear');
-    aiReply('Cleared the world. Tell me what to build next!');
-  } else if(/\b(add|more|put|place|sprinkle|extra)\b/.test(t) && world.size>0){
-    const n=aiRemix(t);
-    aiReply(`Added ${n} things to your world. Say "add more" anytime!`);
-  } else {
-    const objs=buildWorld(p); loadWorld(objs); sendAction('load',{objects:objs});
-    const theme=Object.keys(THEMES).find(k=>t.includes(k));
-    aiReply(`Made ${p}${theme?'':' world'}! ${objs.length} things placed, gems and a portal included. Go explore!`);
+  const reply=(text)=>{ aiReply(text); return text; };
+  if(/^(help|what can you do|commands|options)\b/.test(t))
+    return reply('Try: "build a red house", "spawn 5 enemies", "parkour course", "add 10 trees", "remove the trees", "make the boxes bigger", "paint trees blue", "make sky purple", "undo". Type it in chat or the prompt box!');
+  if(/^undo\b/.test(t)){
+    const prev=aiUndoStack.pop();
+    if(!prev) return reply('Nothing to undo yet.');
+    loadWorld(prev.objects); aiSyncWorld(); lastAiBatch=[];
+    applyEnv({sky:prev.sky,ground:prev.ground},true);
+    return reply(`Undid that — world back to ${prev.objects.length} things.`);
   }
-  sendAction('chat',{id:myId,text:`${source==='voice'?'🗣️':'✨'} made: ${p}`});
+  if(/^(more|again|do it again|another one)$/.test(t)){
+    if(!lastAiCommand) return reply('More of what? Try "add 5 trees" first, then "more" repeats it.');
+    t=lastAiCommand;
+  }
+  aiSnapshot();
+  // clear everything
+  if(/^(clear|wipe|empty|delete everything|remove everything)\b/.test(t)){
+    const n=world.size; loadWorld([]); sendAction('clear'); lastAiBatch=[];
+    lastAiCommand=t; return reply(`Cleared all ${n} things. Blank canvas — build what next?`);
+  }
+  // player powers + sky/ground
+  if(/\b(faster|speed)\b/.test(t)&&/\b(me|i|player|run)\b/.test(t)){
+    playerSpeedMul=Math.min(3,playerSpeedMul*1.5);
+    return reply(`You run ${playerSpeedMul.toFixed(1)}× faster now. Say "normal speed" to reset.`);
+  }
+  if(/\b(slower|normal speed)\b/.test(t)){ playerSpeedMul=1; return reply('Speed back to normal.'); }
+  if(/\b(jump higher|higher jump|super jump|moon jump)\b/.test(t)){
+    playerJumpVel=Math.min(14,playerJumpVel*1.45);
+    return reply('Super jump on — hit Space and fly! Say "normal jump" to reset.');
+  }
+  if(/\bnormal jump\b/.test(t)){ playerJumpVel=6.2; return reply('Jump back to normal.'); }
+  const envCol=aiColor(t);
+  if(/\b(sky|ground|night|day|sunset)\b/.test(t)&&/\b(make|change|turn|set)\b/.test(t)){
+    let sky=null,groundC=null,label='';
+    if(/\bnight\b/.test(t)){sky='#0b0e2a';label='night sky 🌙';}
+    else if(/\bsunset\b/.test(t)){sky='#ff9f68';label='sunset sky 🌇';}
+    else if(/\bday\b/.test(t)){sky='#87b5e5';label='daytime sky ☀️';}
+    else if(envCol&&/\bsky\b/.test(t)){sky=envCol.hex;label=envCol.name+' sky';}
+    else if(envCol&&/\bground\b/.test(t)){groundC=envCol.hex;label=envCol.name+' ground';}
+    if(sky||groundC){ applyEnv({sky,ground:groundC},true);
+      return reply(`Done — ${label}.`); }
+  }
+  // remove / delete
+  if(/\b(remove|delete|destroy|get rid of|kill|clear out)\b/.test(t)){
+    const {picked,sh}=aiPick(t, /\ball\b/.test(t)?999:1);
+    if(!picked.length) return reply(`No ${sh?sh.many:'things'} here to remove.`);
+    picked.forEach(o=>{ removeObject(o.id); sendAction('remove',{id:o.id}); });
+    lastAiCommand=t;
+    return reply(`Removed ${aiDescribe(picked,sh)}. ${world.size} things left. Say "undo" to bring them back.`);
+  }
+  // recolor: paint/change/make X <color>
+  const colorVerb=/\b(paint|recolor|colour|color|change|turn|make)\b/.test(t);
+  if(colorVerb&&envCol&&!/\b(build|create|spawn|add|new)\b/.test(t)){
+    const targetT=t.replace(new RegExp('\\b(to|into)?\\s*'+envCol.name+'\\b'),'');
+    const {picked,sh}=aiPick(targetT, /\ball\b/.test(t)?999:6);
+    if(picked.length){
+      picked.forEach(o=>{ o.color=envCol.hex; const w=world.get(o.id);
+        if(w){ scene.remove(w.mesh); w.mesh=meshFor(o); scene.add(w.mesh); } });
+      aiSyncWorld(); lastAiCommand=t;
+      return reply(`Painted ${aiDescribe(picked,sh)} ${envCol.name}.`);
+    }
+    if(sh) return reply(`No ${sh.many} to paint ${envCol.name} — say "add ${sh.many}" first.`);
+  }
+  // resize
+  if(/\b(bigger|larger|huge|grow|smaller|tiny|shrink)\b/.test(t)
+     &&!/\b(build|create|spawn|add|make a|make an|make me a)\b/.test(t)){
+    const factor=/\b(smaller|tiny|shrink)\b/.test(t)?0.65:1.6;
+    let picked,sh;
+    if(/\b(it|that|this)\b/.test(t)&&lastAiBatch.length&&!aiShape(t)){
+      picked=lastAiBatch.map(id=>world.get(id)?.data).filter(Boolean); sh=null;
+    } else ({picked,sh}=aiPick(t, /\ball\b/.test(t)?999:4));
+    if(!picked.length) return reply(`No ${sh?sh.many:'things'} here to resize.`);
+    picked.forEach(o=>{ o.s=Math.min(6,Math.max(.2,(o.s||1)*factor));
+      const w=world.get(o.id); if(w){ w.mesh.scale.setScalar(o.s); } });
+    aiSyncWorld(); lastAiCommand=t;
+    return reply(`Made ${aiDescribe(picked,sh)} ${factor>1?'bigger':'smaller'} (${factor}×).`);
+  }
+  // move / bring here
+  if(/\b(move|bring|teleport)\b/.test(t)){
+    const {picked,sh}=aiPick(t,1);
+    if(!picked.length) return reply(`No ${sh?sh.many:'things'} here to move.`);
+    const {cx,cz}=aiFront(5);
+    picked.forEach((o,i)=>{ o.x=cx+(i%3-1)*2.2; o.z=cz+Math.floor(i/3)*2.2; o.y=aiY(o.shape,o.s||1);
+      const w=world.get(o.id); if(w)w.mesh.position.set(o.x,o.y,o.z); });
+    aiSyncWorld(); lastAiCommand=t;
+    return reply(`Moved ${aiDescribe(picked,sh)} right in front of you.`);
+  }
+  // structures (house/car/parkour/…)
+  const themeWord=Object.keys(THEMES).find(k=>t.includes(k));
+  for(const [re,kind,label] of AI_STRUCTURES){
+    if(kind==='mountain'&&themeWord) continue; // "candy mountain" = themed world below
+    if(re.test(t)){
+      const built=aiStructure(kind,t,envCol);
+      if(built){ lastAiCommand=t;
+        return reply(`Built a ${envCol?envCol.name+' ':''}${label} right in front of you (${built.count} pieces: ${built.detail}). Go check it out!`); }
+    }
+  }
+  // themed world ("candy mountain with bounce pads") beats shape-add
+  const themeEarly=Object.keys(THEMES).find(k=>t.includes(k));
+  if(themeEarly && !/\b(add|spawn|put|place|more|summon)\b/.test(t)){
+    const objs=buildWorld(p); loadWorld(objs); sendAction('load',{objects:objs});
+    lastAiBatch=objs.map(o=>o.id); lastAiCommand=t;
+    const gems=objs.filter(o=>o.shape==='gem').length,
+      bounce=objs.filter(o=>o.shape==='bounce').length,
+      lava=objs.filter(o=>o.shape==='lava').length;
+    return reply(`Made a ${themeEarly} world: ${objs.length} things, ${gems} gems${bounce?', '+bounce+' bounce pads':''}${lava?', '+lava+' lava pools':''}, portal included. Explore!`);
+  }
+  // add / spawn shapes (also bare shape requests in prompt box)
+  const sh=aiShape(t);
+  const wantsAdd=/\b(add|spawn|put|place|give|make|create|build|more|drop|summon)\b/.test(t)||source!=='chat';
+  if(sh&&wantsAdd){
+    const n=aiCount(t, sh.shape==='enemy'?3:5);
+    const text=aiAddShapes(t,sh,n,envCol,aiScale(t));
+    lastAiCommand=t; return reply(text);
+  }
+  // whole new themed world
+  const theme=Object.keys(THEMES).find(k=>t.includes(k));
+  if(theme||/\b(world|island|landscape|map)\b/.test(t)){
+    const objs=buildWorld(p); loadWorld(objs); sendAction('load',{objects:objs});
+    lastAiBatch=objs.map(o=>o.id); lastAiCommand=t;
+    const gems=objs.filter(o=>o.shape==='gem').length,
+      bounce=objs.filter(o=>o.shape==='bounce').length,
+      lava=objs.filter(o=>o.shape==='lava').length;
+    return reply(`Made a ${theme||'new'} world: ${objs.length} things, ${gems} gems${bounce?', '+bounce+' bounce pads':''}${lava?', '+lava+' lava pools':''}, portal included. Explore!`);
+  }
+  // unknown: be honest, still make something visible + teach examples
+  const b=aiBuilder(8,5);
+  b.add('crystal','#e056fd',-1.6,0,1.4,1.6); b.add('crystal','#54a0ff',1.6,0,1.4,1.6);
+  b.add('torus','#feca57',0,0,3.1,1.7); b.add('gem','#00e5ff',0,0,1.2,1.3);
+  return reply(`I don't know how to make "${p.slice(0,40)}" yet, so I built a glowing crystal arch in front of you. I DO know: house, car, parkour, castle, enemies, trees, gems, portal… try "build a house"!`);
 }
+function aiBuild(raw, source='typed'){ return aiCommand(raw, source); }
+function applyEnv(env, broadcast){
+  if(env.sky){ scene.background.set(env.sky); scene.fog.color.set(env.sky); }
+  if(env.ground) ground.material.color.set(env.ground);
+  if(broadcast) sendAction('env',env);
+}
+window.__vibeAI={command:aiCommand,isCommand:isAiCommand,
+  state:()=>({objects:world.size,
+    byShape:Object.fromEntries([...world.values()].reduce((m,w)=>
+      m.set(w.data.shape,(m.get(w.data.shape)||0)+1),new Map())),
+    pos:{x:+rig.position.x.toFixed(1),z:+rig.position.z.toFixed(1)},yaw,
+    lastBatch:lastAiBatch.length})};
 
 // speech recognition (Chrome/Quest Browser where supported; typed fallback otherwise)
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -770,7 +1179,7 @@ addEventListener('keydown',e=>{
 // ---------- movement (PC keys/drag, touch joystick-less drag, VR thumbstick) ----------
 const keys={}; let yaw=0, pitch=0, vy=0, grounded=true;
 addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT')return; keys[e.code]=true;
-  if(e.code==='Space'&&grounded){vy=6.2;grounded=false;} });
+  if(e.code==='Space'&&grounded){vy=playerJumpVel;grounded=false;} });
 addEventListener('keyup',e=>keys[e.code]=false);
 let dragging=false,lx=0,ly=0,moved=0;
 renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lx=e.clientX;ly=e.clientY;moved=0;});
@@ -858,7 +1267,7 @@ const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),.05), t=clock.elapsedTime;
   // move
-  const speed=keys.ShiftLeft?11:6;
+  const speed=(keys.ShiftLeft?11:6)*playerSpeedMul;
   const f=(keys.KeyW?1:0)-(keys.KeyS?1:0), s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
   let mx=0,mz=0;
   if(renderer.xr.isPresenting){
@@ -892,6 +1301,17 @@ renderer.setAnimationLoop(()=>{
         gemsCollected++; $('gems').textContent='💎 '+gemsCollected; }
       if(data.shape==='portal'){ rig.position.set(0,0,20); chatLine('🌀','Portal! You made it 🎉'); }
     }
+  }
+  // enemies chase the player (spawn synced; chase is local + lively)
+  for(const {data,mesh} of world.values()){
+    if(data.shape!=='enemy') continue;
+    const dx=rig.position.x-data.x, dz=rig.position.z-data.z, d=Math.hypot(dx,dz);
+    if(d>1.25){ data.x+=dx/d*2.3*dt; data.z+=dz/d*2.3*dt; }
+    mesh.position.set(data.x,.8*(data.s||1)+Math.abs(Math.sin(t*6+data.x))*.22,data.z);
+    mesh.rotation.y+=dt*3;
+    if(d<1.25 && performance.now()-enemyBumpAt>1600){ enemyBumpAt=performance.now();
+      rig.position.x+=dx/(d||1)*2.4; rig.position.z+=dz/(d||1)*2.4; vy=4.5; grounded=false;
+      chatLine('👾','Enemy bumped you! Say "remove enemies" if they are too much'); }
   }
   updateVoiceVolumes();
   if(aiBubble.sp.visible && performance.now()>aiBubble.until) aiBubble.sp.visible=false;

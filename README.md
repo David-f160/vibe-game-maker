@@ -4,11 +4,12 @@ Make a game together: prompt a world, place shapes (not just blocks), collect ge
 David hosts on PC (.exe). Friend joins from Quest 1/2 — **APK app or Quest Browser** — **from anywhere (Arizona!) with a short room code. No IP address, no port forwarding.**
 Not AAA — a real, playable vibe-coding sandbox you two share live.
 
-## ▶️ David (PC) — v1.4.2 (dead Host button fix, baked in)
+## ▶️ David (PC) — v1.5.0 (AI understands commands)
 **Replace the old build:** close the game, **delete the old `Vibe Game Maker-win32-x64` folder**
 (in Downloads — yes, delete it, incl. its `vibe-live` folder; nothing important is in there),
-then unzip the new `Vibe-Game-Maker-PC-v1.4.2.zip` fresh. Do NOT extract over the old folder.
-Join card must show a big green **v1.4.2** badge. Host button now reacts instantly;
+then unzip the new `Vibe-Game-Maker-PC-v1.5.0.zip` fresh. Do NOT extract over the old folder.
+(Or just keep playing — v1.5.0 also arrives as a live patch.)
+Join card must show a big green **v1.5.0** badge. Host button now reacts instantly;
 status line shows room code + signaling state (connecting/online/failed — solo/LAN works regardless).
 1. Unzip anywhere.
 2. Open the folder, double-click **`Vibe Game Maker.exe`**.
@@ -54,28 +55,22 @@ Install (one time):
    - No Enter VR button? Reload the page once after Proceed. Still none = use flat browser mode (drag to look) — same world either way.
 5. Quest 1: works, lower resolution by design. Quest 2: smooth.
 
-## ✨ Prompting worlds
-Type stuff like: `candy mountain with bounce pads`, `space portal`, `lava volcano`,
-`forest trees`, `ocean`, `castle tower climb` → ✨ Make it rebuilds the shared world for everyone.
-Keywords matter: candy/space/lava/forest/ocean/castle themes, mountain/tower/climb = tall spiral,
-bounce/jelly = bounce pads, lava/fire, trees, portal. (Local vibe builder — instant, no API key, not a cloud LLM.)
-
-## 🤖 Talk to AI (speech → build)
-- Tap **🤖 Talk to AI** (or press **T**, or **A/X button in VR**) and say a world:
-  *"candy mountain with bounce pads"*, *"space portal"*, *"add more trees"*, *"more lava"*,
-  *"clear"*. Tap again to stop, or **hold the button** and release when done talking.
-- You see your words appear live in the prompt box. The AI builds/remixes the shared
-  world, then **replies in chat, as a floating bubble in the world (readable in VR),
-  and out loud** (🔊 AI voice button toggles spoken replies).
-- "add / more / put…" = remix (adds to current world). Anything else = new world.
-- Mic is used **only while listening**, after you tap and allow permission. While you
-  talk to the AI, voice-chat sending auto-mutes (friend doesn't hear your commands,
-  AI doesn't hear itself) and your old mute state comes back after.
-- **Where speech-to-text works:** Chrome on PC and Quest Browser *where supported*
-  (secure https page). The PC .exe (Electron) often can't reach the speech service —
-  then the AI tells you and focuses the prompt box: **type it, ✨ Make it, same build
-  + spoken reply**. Same typed fallback anywhere speech recognition is missing/denied.
-  Tip: David can also open `http://localhost:8377` in Chrome for working speech.
+## ✨ Tell the AI what to do (chat box, prompt box, or voice — same brain)
+Type it in **chat** or the **prompt box** (✨ Make it), or say it with 🤖 Talk to AI.
+It builds **right in front of you** and replies naming exactly what it did:
+- Structures: `build a red house` · `build a car` · `parkour course` · `build a castle` ·
+  `tower` · `bridge` · `pyramid` · `rocket` · `boat` · `race track` · `city` · `maze` ·
+  `dragon` · `robot` · `treehouse` · `mountain` · `stairs` · `ufo`
+- Spawn: `spawn 5 enemies` (they chase you! 👾) · `add 10 blue trees` · `add gems` ·
+  `put bounce pads around me`
+- Edit: `remove the enemies` · `remove 3 trees` · `make the trees bigger` ·
+  `paint the boxes purple` · `move the portal here` · `undo` · `more` (repeats last)
+- World/you: `candy mountain with bounce pads` · `space world` · `make sky purple` ·
+  `night` · `make me faster` · `super jump` · `clear`
+- `help` lists examples in game. Normal chat ("hello friend") stays normal chat —
+  only command-looking messages trigger the AI.
+(Local command parser — instant, no API key, not a cloud LLM. Unknown asks get an
+honest "I don't know that yet" + a crystal arch + examples, never fake scatter.)
 
 ## 🎙️ Voice chat (real, peer-to-peer)
 - Mic is **off by default**. Nothing uses your mic until you tap **🎙️ Enable mic** and allow permission.
