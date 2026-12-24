@@ -1,1 +1,1 @@
-{"version": "1.4.0", "notes": "Internet room codes: Arizona friend joins by code, no IP, voice+world sync, APK live-updates"}
+{"version": "1.4.1", "notes": "Fix dead Host/Join button: no CDN dependency, join works while loading, room code shows instantly + auto-retry"}

@@ -190,12 +190,15 @@ function combinedPlayers(){
 }
 function startHosting(tries=0){
   if(!window.Peer){ chatLine('🌐','PeerJS failed to load — internet rooms unavailable, LAN/solo still works.'); return; }
-  remoteMode='host'; roomCode=makeCode(); hostPeerId='vibe-game-maker-'+roomCode.toLowerCase();
+  remoteMode='host'; if(!roomCode) roomCode=makeCode(); hostPeerId='vibe-game-maker-'+roomCode.toLowerCase();
+  showRoom(); // code visible immediately, even while signaling connects
   peer=new Peer(hostPeerId, PEER_CFG);
   peer.on('open',()=>{ showRoom(); chatLine('🌐',`Room code ${roomCode} — friend types it in the app/browser, anywhere. No IP needed!`);
     try{sessionStorage.setItem('vibe-room',roomCode);}catch{} });
-  peer.on('error',e=>{ if(e.type==='unavailable-id' && tries<5){ try{peer.destroy();}catch{} startHosting(tries+1); }
-    else chatLine('🌐','Room error: '+e.type+' (free signaling hiccup — restart game to retry)'); });
+  peer.on('error',e=>{ if(e.type==='unavailable-id' && tries<5){ roomCode=''; try{peer.destroy();}catch{} startHosting(tries+1); }
+    else if(tries<8){ chatLine('🌐','Room signaling hiccup ('+e.type+') — retrying, code stays '+roomCode+'…');
+      setTimeout(()=>{ try{peer.destroy();}catch{} startHosting(tries+1); },3000); }
+    else chatLine('🌐','Room error: '+e.type+' — solo/LAN still works, restart game to retry internet room'); });
   peer.on('connection',conn=>{
     const gid='guest-'+crypto.randomUUID().slice(0,8);
     const colors=['#54a0ff','#1dd1a1','#f368e0','#feca57','#48dbfb','#ff6b6b'];
@@ -829,12 +832,12 @@ for(let i=0;i<2;i++){
 
 loadWorld(template('candy')); // pretty backdrop before joining
 // ---------- join ----------
-$('joinbtn').onclick=()=>{
-  const name=$('name').value.trim()||'Player';
-  const code=($('roomcode')?.value||'').trim();
+function realJoin(name, code){
   $('join').style.display='none';
-  join(name, code);
-};
+  join(name||'Player', code||'');
+}
+window.__vibeRealJoin=realJoin; window.__vibeGameReady=true;
+if(window.__vibeJoinQueue){ const q=window.__vibeJoinQueue; window.__vibeJoinQueue=null; realJoin(q.name,q.code); }
 try{ const q=new URLSearchParams(location.search); const rc=q.get('room');
   if(rc && $('roomcode')) $('roomcode').value=rc.toUpperCase(); }catch{}
 $('name').addEventListener('keydown',e=>{if(e.key==='Enter')$('joinbtn').click();});
