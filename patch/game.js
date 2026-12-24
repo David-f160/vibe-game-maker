@@ -62,7 +62,7 @@ function meshFor(o){
 
 // ---------- world state + networking (SSE + POST, same LAN) ----------
 const world = new Map(); // id -> {data, mesh}
-let myId = null, myColor = '#ff9f43', gemsCollected = 0;
+let myId = null, myColor = '#ff9f43', gemsCollected = 0, serverJoined=false;
 const $ = id => document.getElementById(id);
 
 function addObject(o){
@@ -82,13 +82,25 @@ async function post(path, body){
   try{ const r = await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
        return await r.json(); }catch{ return null; }
 }
-function sendAction(action, extra={}){ return post('/api/action', { action, ...extra }); }
+let remoteMode=null, peer=null, hostConn=null, roomCode='', hostPeerId='';
+const guestConns=new Map(), remotePlayers=new Map(); let chatHistory=[];
+const PEER_CFG={config:{iceServers:[
+ {urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},
+ {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
+ {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'}]}};
+function broadcastGuests(msg, exceptId){ for(const [id,c] of guestConns) if(id!==exceptId && c.open) try{c.send(msg);}catch{} }
+function sendAction(action, extra={}, exceptId){
+  if(remoteMode==='guest' && hostConn && hostConn.open){ hostConn.send({t:'action',action,extra}); return Promise.resolve({ok:true}); }
+  if(remoteMode==='host') broadcastGuests({t:'action',action,extra}, exceptId);
+  if(serverJoined) return post('/api/action', { action, ...extra });
+  return Promise.resolve({ok:true});
+}
 function place(shape, color, x, y, z, s=1){
   const o = { id: crypto.randomUUID(), shape, color, x:+x.toFixed(2), y:+y.toFixed(2), z:+z.toFixed(2), s, ry:Math.random()*Math.PI };
   addObject(o); sendAction('add', { object:o });
   return o;
 }
-function chatLine(name, text){
+function chatLine(name, text){ chatHistory.push({name,text}); chatHistory=chatHistory.slice(-50);
   const d = document.createElement('div');
   d.textContent = `${name}: ${text}`;
   $('chatlog').appendChild(d); $('chatlog').scrollTop = 1e6;
@@ -137,24 +149,137 @@ function syncPlayers(list){
   ensureVoicePeers();
 }
 
-async function join(name){
+async function join(name, code=''){
   myName = name;
+  code=(code||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(code) return joinRemoteGuest(name, code);
   const r = await post('/api/join', { name });
-  if(!r || !r.id){ $('joinnote').textContent = 'Could not reach server — solo mode. (Open via the PC host address, not as a file.)'; loadWorld(template('candy')); return; }
-  myId = r.id; myColor = r.color;
-  loadWorld(r.objects && r.objects.length ? r.objects : template('candy'));
-  if(!(r.objects||[]).length) sendAction('load', { objects:[...world.values()].map(w=>w.data) });
-  (r.chat||[]).forEach(m=>chatLine(m.name,m.text));
-  const es = new EventSource('/api/events?id=' + encodeURIComponent(myId));
-  es.addEventListener('add', e=>addObject(JSON.parse(e.data)));
-  es.addEventListener('remove', e=>removeObject(JSON.parse(e.data).id));
-  es.addEventListener('load', e=>loadWorld(JSON.parse(e.data)));
-  es.addEventListener('players', e=>syncPlayers(JSON.parse(e.data)));
-  es.addEventListener('chat', e=>{ const m=JSON.parse(e.data); chatLine(m.name,m.text); });
-  es.addEventListener('voice-signal', e=>onVoiceSignal(JSON.parse(e.data)));
-  es.addEventListener('update', e=>onLiveUpdate(JSON.parse(e.data)));
-  es.onerror = ()=>{ $('status').textContent='🟡 reconnecting…'; };
-  setInterval(()=>{ if(myId) post('/api/state',{ id:myId, x:rig.position.x, y:rig.position.y+1.7, z:rig.position.z, ry:yaw }); }, 150);
+  if(r && r.id){
+    serverJoined=true; myId = r.id; myColor = r.color;
+    loadWorld(r.objects && r.objects.length ? r.objects : template('candy'));
+    if(!(r.objects||[]).length) sendAction('load', { objects:[...world.values()].map(w=>w.data) });
+    (r.chat||[]).forEach(m=>chatLine(m.name,m.text));
+    const es = new EventSource('/api/events?id=' + encodeURIComponent(myId));
+    es.addEventListener('add', e=>{const o=JSON.parse(e.data); addObject(o); broadcastGuests({t:'action',action:'add',extra:{object:o}});});
+    es.addEventListener('remove', e=>{const d=JSON.parse(e.data); removeObject(d.id); broadcastGuests({t:'action',action:'remove',extra:{id:d.id}});});
+    es.addEventListener('load', e=>{const l=JSON.parse(e.data); loadWorld(l); broadcastGuests({t:'action',action:'load',extra:{objects:l}});});
+    es.addEventListener('players', e=>syncPlayers(JSON.parse(e.data)));
+    es.addEventListener('chat', e=>{ const m=JSON.parse(e.data); chatLine(m.name,m.text); broadcastGuests({t:'chat',name:m.name,text:m.text}); });
+    es.addEventListener('voice-signal', e=>onVoiceSignal(JSON.parse(e.data)));
+    es.addEventListener('update', e=>onLiveUpdate(JSON.parse(e.data)));
+    es.onerror = ()=>{ $('status').textContent='🟡 reconnecting…'; };
+    setInterval(()=>{ if(myId) post('/api/state',{ id:myId, x:rig.position.x, y:rig.position.y+1.7, z:rig.position.z, ry:yaw }); }, 150);
+  } else {
+    // static hosted page (Quest/APK/browser): host the room from this device
+    myId='host-'+crypto.randomUUID().slice(0,8); loadWorld(template('candy'));
+    $('joinnote').textContent='';
+  }
+  startHosting();
+}
+
+// ---------- INTERNET PLAY (PeerJS/WebRTC room code, no IP / no port forwarding) ----------
+// Host PC stays on; friend anywhere joins with the short code. Signaling via free
+// PeerJS cloud, game+voice go peer-to-peer (STUN + free TURN fallback).
+function makeCode(){ const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<6;i++) s+=A[Math.floor(Math.random()*A.length)]; return s; }
+function showRoom(){ const el=$('roominfo'); if(el) el.innerHTML=roomCode?` · 🌐 Room <b>${roomCode}</b> (send friend this code)`:'';
+  $('status').textContent = remoteMode==='host' ? `🟢 Hosting room ${roomCode}` : remoteMode==='guest' ? `🟢 In room ${roomCode}` : $('status').textContent; }
+function combinedPlayers(){
+  const me={id:myId,name:myName,color:myColor,x:rig.position.x,y:rig.position.y+1.7,z:rig.position.z,ry:yaw,voice:voiceOn,muted:voiceMuted,speaking:iAmSpeaking};
+  const lan=(latestPlayers||[]).filter(p=>p.id!==myId && !remotePlayers.has(p.id));
+  return [me,...lan,...remotePlayers.values()];
+}
+function startHosting(tries=0){
+  if(!window.Peer){ chatLine('🌐','PeerJS failed to load — internet rooms unavailable, LAN/solo still works.'); return; }
+  remoteMode='host'; roomCode=makeCode(); hostPeerId='vibe-game-maker-'+roomCode.toLowerCase();
+  peer=new Peer(hostPeerId, PEER_CFG);
+  peer.on('open',()=>{ showRoom(); chatLine('🌐',`Room code ${roomCode} — friend types it in the app/browser, anywhere. No IP needed!`);
+    try{sessionStorage.setItem('vibe-room',roomCode);}catch{} });
+  peer.on('error',e=>{ if(e.type==='unavailable-id' && tries<5){ try{peer.destroy();}catch{} startHosting(tries+1); }
+    else chatLine('🌐','Room error: '+e.type+' (free signaling hiccup — restart game to retry)'); });
+  peer.on('connection',conn=>{
+    const gid='guest-'+crypto.randomUUID().slice(0,8);
+    const colors=['#54a0ff','#1dd1a1','#f368e0','#feca57','#48dbfb','#ff6b6b'];
+    const gp={id:gid,name:'Friend',color:colors[guestConns.size%colors.length],x:0,y:1.7,z:8,ry:0,voice:false,muted:true,speaking:false};
+    conn.on('open',()=>{ guestConns.set(gid,conn); remotePlayers.set(gid,gp);
+      conn.send({t:'welcome',id:gid,color:gp.color,objects:[...world.values()].map(w=>w.data),chat:chatHistory,players:combinedPlayers()});
+      chatLine('🌐',gp.name+' connecting…'); syncPlayers(combinedPlayers()); });
+    conn.on('data',d=>handleGuestData(gid,gp,conn,d));
+    conn.on('close',()=>{ guestConns.delete(gid); remotePlayers.delete(gid); chatLine('🌐',gp.name+' left'); syncPlayers(combinedPlayers()); });
+    conn.on('error',()=>{});
+  });
+  peer.on('call',call=>{ answerRemoteCall(call); });
+  setInterval(()=>{ if(remoteMode==='host'){ const list=combinedPlayers(); broadcastGuests({t:'players',players:list}); syncPlayers(list); } },300);
+}
+function handleGuestData(gid,gp,conn,d){
+  if(!d||!d.t) return;
+  if(d.t==='hello'){ gp.name=String(d.name||'Friend').slice(0,24); chatLine('🌐',gp.name+' joined from the internet 🎉'); broadcastGuests({t:'chat',name:'🌐',text:gp.name+' joined'},gid); }
+  else if(d.t==='state'){ Object.assign(gp,{x:+d.x||0,y:+d.y||1.7,z:+d.z||0,ry:+d.ry||0}); }
+  else if(d.t==='voice-state'){ gp.voice=!!d.voice; gp.muted=d.muted!==false; gp.speaking=!!d.speaking&&gp.voice&&!gp.muted; }
+  else if(d.t==='action'){
+    const {action,extra={}}=d;
+    if(action==='add'&&extra.object) addObject(extra.object);
+    else if(action==='remove') removeObject(extra.id);
+    else if(action==='load'&&Array.isArray(extra.objects)) loadWorld(extra.objects.slice(0,800));
+    else if(action==='clear') loadWorld([]);
+    else if(action==='chat'){ chatLine(extra.name||gp.name, String(extra.text||'').slice(0,200)); }
+    // relay to LAN server + other guests (not back to sender)
+    if(action==='chat') broadcastGuests({t:'chat',name:extra.name||gp.name,text:extra.text},gid);
+    sendAction(action, action==='chat'?{id:myId,text:(extra.name||gp.name)+': '+extra.text}:extra, gid);
+  }
+}
+function joinRemoteGuest(name, code){
+  if(!window.Peer){ $('join').style.display='flex'; $('joinnote').textContent='PeerJS failed to load — check internet and reload.'; return; }
+  remoteMode='guest'; roomCode=code; hostPeerId='vibe-game-maker-'+code.toLowerCase();
+  myId='guest-pending'; showRoom(); chatLine('🌐','Joining room '+code+'… (host PC must be on)');
+  peer=new Peer(undefined, PEER_CFG);
+  peer.on('open',()=>{
+    hostConn=peer.connect(hostPeerId,{reliable:true});
+    const timeout=setTimeout(()=>{ if(myId==='guest-pending') chatLine('🌐','Still connecting… host online? Code right? NAT can block some networks — retry once.'); },12000);
+    hostConn.on('open',()=>{ clearTimeout(timeout); hostConn.send({t:'hello',name}); showRoom(); });
+    hostConn.on('data',d=>{
+      if(d.t==='welcome'){ myId=d.id; myColor=d.color; loadWorld(d.objects&&d.objects.length?d.objects:template('candy'));
+        (d.chat||[]).forEach(m=>chatLine(m.name,m.text)); syncPlayers(d.players||[]); chatLine('🌐','Connected! You are in the vibe 🎉'); }
+      else if(d.t==='players') syncPlayers(d.players);
+      else if(d.t==='chat') chatLine(d.name,d.text);
+      else if(d.t==='action'){ const {action,extra={}}=d;
+        if(action==='add'&&extra.object) addObject(extra.object);
+        else if(action==='remove') removeObject(extra.id);
+        else if(action==='load') loadWorld(extra.objects||[]);
+        else if(action==='clear') loadWorld([]);
+        else if(action==='chat') chatLine(extra.name||'Player',extra.text||''); }
+      else if(d.t==='update') onLiveUpdate(d);
+    });
+    hostConn.on('close',()=>chatLine('🌐','Host disconnected — room closed.'));
+    hostConn.on('error',e=>chatLine('🌐','Connection error: '+e.type));
+  });
+  peer.on('error',e=>chatLine('🌐','Join error: '+e.type+(e.type==='peer-unavailable'?' — code wrong or host not in game yet':'')));
+  peer.on('call',call=>answerRemoteCall(call));
+  setInterval(()=>{ if(hostConn&&hostConn.open) hostConn.send({t:'state',x:rig.position.x,y:rig.position.y+1.7,z:rig.position.z,ry:yaw}); },150);
+}
+// remote voice via PeerJS calls (same mic permission flow)
+const remoteCalls=new Map();
+function attachRemoteAudio(id, stream){
+  let a=document.getElementById('audio-'+id);
+  if(!a){ a=document.createElement('audio'); a.id='audio-'+id; a.autoplay=true; a.playsInline=true; document.body.appendChild(a); }
+  a.srcObject=stream; a.play().catch(()=>voiceStatus('Tap anywhere once if you cannot hear your friend.'));
+}
+function answerRemoteCall(call){
+  if(!voiceOn||!localStream){ voiceStatus('Friend is calling — tap 🎙️ Enable mic to talk back.'); 
+    // answer with silence? PeerJS needs a stream; store pending and answer once mic on
+    pendingCall=call; return; }
+  call.answer(localStream);
+  call.on('stream',s=>attachRemoteAudio(call.peer,s));
+  remoteCalls.set(call.peer,call);
+}
+let pendingCall=null;
+function callRemotePeers(){
+  if(!peer||!voiceOn||!localStream) return;
+  if(pendingCall){ const c=pendingCall; pendingCall=null; answerRemoteCall(c); }
+  const targets = remoteMode==='guest' ? [hostPeerId] : [...guestConns.values()].map(c=>c.peer);
+  for(const id of targets){ if(!id||remoteCalls.has(id)) continue;
+    const call=peer.call(id,localStream); if(!call) continue;
+    remoteCalls.set(id,call); call.on('stream',s=>attachRemoteAudio(id,s));
+    call.on('close',()=>remoteCalls.delete(id)); call.on('error',()=>remoteCalls.delete(id)); }
 }
 
 // ---------- voice chat (WebRTC peer-to-peer; server only relays signaling) ----------
@@ -173,7 +298,8 @@ function updateVoiceButton(){
   b.textContent = !voiceOn ? '🎙️ Enable mic' : (voiceMuted ? '🔇 Muted — tap to unmute' : '🎙️ Mic on — tap to mute');
 }
 function sendVoiceState(){
-  if(myId) post('/api/voice-state', { id:myId, voice:voiceOn, muted:voiceMuted, speaking:iAmSpeaking });
+  if(serverJoined&&myId) post('/api/voice-state', { id:myId, voice:voiceOn, muted:voiceMuted, speaking:iAmSpeaking });
+  if(remoteMode==='guest'&&hostConn&&hostConn.open) hostConn.send({t:'voice-state',voice:voiceOn,muted:voiceMuted,speaking:iAmSpeaking});
 }
 function renderVoiceRoster(){
   const el = $('voiceroster'); if(!el) return;
@@ -225,7 +351,7 @@ async function enableVoice(){
   }catch{}
   updateVoiceButton(); sendVoiceState(); renderVoiceRoster(); startSpeakingWatch();
   voiceStatus('Mic on. Friends who enable their mic can hear you. Tap the mic button to mute.');
-  ensureVoicePeers();
+  ensureVoicePeers(); callRemotePeers();
 }
 function setMuted(m){
   voiceMuted = m;
@@ -255,7 +381,7 @@ function closePeer(id, tell=false){
 }
 function makePeer(id){
   // No STUN/TURN needed on the same Wi-Fi: host candidates connect directly.
-  const pc = new RTCPeerConnection({ iceServers: [] });
+  const pc = new RTCPeerConnection({ iceServers: PEER_CFG.config.iceServers });
   const entry = { pc, audio:null, pendingIce:[], analyser:null, data:null };
   peers.set(id, entry);
   if(localStream) localStream.getTracks().forEach(t=>pc.addTrack(t, localStream));
@@ -286,7 +412,7 @@ function makePeer(id){
   return entry;
 }
 async function ensureVoicePeers(){
-  if(!voiceOn || !myId) return;
+  if(!voiceOn || !myId || !serverJoined) { callRemotePeers(); return; }
   const wanted = new Set(latestPlayers.filter(p=>p.id!==myId && p.voice).map(p=>p.id));
   for(const id of [...peers.keys()]) if(!wanted.has(id)) closePeer(id);
   for(const id of wanted){
@@ -340,10 +466,10 @@ updateVoiceButton();
 // ---------- LIVE UPDATES + REPORT TO MUSE ----------
 let gameVersion='?';
 async function refreshVersion(){
-  try{ const r=await (await fetch('/api/version')).json();
+  try{ const r=await (await fetch(serverJoined?'/api/version':'./version.json')).json().then(j=>j.version&&typeof j.version==='string'?{version:j}:j);
     gameVersion=r.version.version;
     $('ver').textContent='v'+gameVersion;
-    const isHost=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    const isHost=serverJoined&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     $('updatebtn').style.display=isHost?'':'none';
     if(r.update&&r.update.available) $('updatebtn').textContent='🔄 Update to v'+r.update.available.version;
     else $('updatebtn').textContent='🔄 Check update';
@@ -351,6 +477,15 @@ async function refreshVersion(){
   }catch{ return null; }
 }
 refreshVersion(); setInterval(refreshVersion,30000);
+async function checkHostedPatch(){ if(serverJoined) return;
+  try{ const m=await (await fetch('https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/manifest.json?t='+Date.now())).json();
+    const cur=await (await fetch('./version.json?t='+Date.now())).json();
+    if(m.version && cur.version && m.version!==cur.version && !sessionStorage.getItem('vibe-patched-'+m.version)){
+      sessionStorage.setItem('vibe-patched-'+m.version,'1');
+      chatLine('🔄','Live patch v'+m.version+' — reloading with the fix!');
+      setTimeout(()=>location.replace(location.pathname+'?v='+m.version+(roomCode?'&room='+roomCode:'')),1500);
+    } }catch{} }
+setTimeout(checkHostedPatch,4000); setInterval(checkHostedPatch,120000);
 function onLiveUpdate(d){
   const t=$('updatetoast');
   t.textContent=`🔄 Live patch v${d.version} from Muse! ${d.notes||''} Reloading in 3… (world + name kept)`;
@@ -381,7 +516,7 @@ $('reportsend').onclick=async()=>{
     $('reportnote').innerHTML=`✅ Saved! Report code <b>${r.id}</b><br>Now tell Muse in chat: “report ${r.id}: ${text.replace(/</g,'&lt;')}” — Muse fixes it, publishes a patch, and this game reloads with the fix live.`;
     $('reporttext').value='';
     setTimeout(()=>{ $('report').style.display='none'; $('reportnote').textContent=''; },6000);
-  } else $('reportnote').textContent='Could not save (is the host running?). Tell Muse in chat instead.';
+  } else $('reportnote').textContent='No host server here — copy this and tell Muse in chat: report: '+text;
 };
 
 // ---------- prompt -> world (local vibe builder: keywords shape the world) ----------
@@ -453,7 +588,7 @@ $('template').onchange=e=>{ if(!e.target.value)return;
   const objs=template(e.target.value); loadWorld(objs); sendAction('load',{objects:objs}); e.target.value=''; };
 $('clear').onclick=()=>{ loadWorld([]); sendAction('clear'); };
 function sendChat(){ const v=$('chatin').value.trim(); if(!v)return; $('chatin').value='';
-  if(myId) sendAction('chat',{id:myId,text:v}); else chatLine('me',v); }
+  if(!serverJoined) chatLine(myName,v); sendAction('chat',{id:myId,name:myName,text:v}); }
 $('send').onclick=sendChat;
 $('chatin').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
 
@@ -696,15 +831,18 @@ loadWorld(template('candy')); // pretty backdrop before joining
 // ---------- join ----------
 $('joinbtn').onclick=()=>{
   const name=$('name').value.trim()||'Player';
+  const code=($('roomcode')?.value||'').trim();
   $('join').style.display='none';
-  join(name);
+  join(name, code);
 };
+try{ const q=new URLSearchParams(location.search); const rc=q.get('room');
+  if(rc && $('roomcode')) $('roomcode').value=rc.toUpperCase(); }catch{}
 $('name').addEventListener('keydown',e=>{if(e.key==='Enter')$('joinbtn').click();});
 try{ const saved=sessionStorage.getItem('vibe-name');
   if(saved){ $('name').value=saved;
     if(sessionStorage.getItem('vibe-autojoin')){ sessionStorage.removeItem('vibe-autojoin');
       setTimeout(()=>$('joinbtn').click(),400); } } }catch{}
-if(location.protocol==='file:') $('joinnote').textContent='⚠️ Opened as a file: solo only. Run the PC host and open its address for multiplayer + VR.';
+if(location.protocol==='file:') $('joinnote').textContent='⚠️ Opened as a file: solo/host only.';
 
 // ---------- loop ----------
 const clock=new THREE.Clock();

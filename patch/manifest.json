@@ -1,22 +1,22 @@
 {
-  "version": "1.3.0",
-  "notes": "Live updates: report button, auto-patch, hot reload, rollback",
-  "publishedAt": "2026-12-24T07:02:37.788Z",
+  "version": "1.4.0",
+  "notes": "Internet room codes v1.4.0",
+  "publishedAt": "2026-12-24T07:11:06.658Z",
   "files": {
     "game.js": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/game.js",
-      "sha256": "db9f3d8297f87a3288871f4bc95148d210007954a7dc3b3973eeafd221411b47",
-      "bytes": 38871
+      "sha256": "328fd5e5125c19d9f163ca81ba9a70cc320d95e779263685031853e4489da914",
+      "bytes": 49035
     },
     "index.html": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/index.html",
-      "sha256": "90e43144d1588e678e0a00efa58d23e983a178352e80777c7529b684b1193d39",
-      "bytes": 6187
+      "sha256": "52bc495a61f67d807624734dbc354aab023d8121f5c48a18e6a82adb2a2c83b7",
+      "bytes": 6561
     },
     "version.json": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/version.json",
-      "sha256": "7dd16249ff18895c15437cff5d2cff5869e79e8e403971bd41e43a2fd612b070",
-      "bytes": 91
+      "sha256": "a7a7108ade31e5776e07f7d2071e3ace4668c2a506714feffb44c53d7bf0eb7e",
+      "bytes": 125
     }
   }
 }

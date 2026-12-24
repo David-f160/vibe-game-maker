@@ -37,7 +37,9 @@ button{cursor:pointer}button:hover{background:#2a3370}button.on{background:#ff9f
 <p>Make a game together. Prompt a world, place shapes, collect gems.<br>
 PC: WASD + drag mouse. Quest: tap <b>Enter VR</b>.</p>
 <input id="name" placeholder="Your name" maxlength="24">
-<button id="joinbtn">Join the vibe</button>
+<input id="roomcode" placeholder="Room code (friend gave you) — blank = host" maxlength="8" style="text-transform:uppercase">
+<p class="small">🌐 Internet play: host gets a short code, friend types it — no IP, no port forwarding, works from Arizona 😭</p>
+<button id="joinbtn">🎮 Host / Join vibe</button>
 <p class="small" id="joinnote"></p>
 </div></div>
 <div class="panel" id="top">
@@ -54,7 +56,7 @@ PC: WASD + drag mouse. Quest: tap <b>Enter VR</b>.</p>
 <div id="aistatus"></div>
 </div>
 <button id="vr">🥽 Enter VR</button>
-<div class="panel" id="hud">WASD move · Space jump · drag look<br>Click ground = place · right-click shape = delete<br><span id="status">offline</span> · <span id="gems">💎 0</span><div id="voiceroster"></div></div>
+<div class="panel" id="hud">WASD move · Space jump · drag look<br>Click ground = place · right-click shape = delete<br><span id="status">offline</span> <span id="roominfo"></span> · <span id="gems">💎 0</span><div id="voiceroster"></div></div>
 <div class="panel" id="palette"></div>
 <div class="panel" id="chatbox"><div id="chatlog"></div><div id="chatrow"><input id="chatin" placeholder="Chat…" maxlength="200"><button id="send">Send</button></div></div>
 <div id="report" style="position:fixed;inset:0;background:rgba(5,8,20,.82);display:none;align-items:center;justify-content:center;z-index:30">
@@ -70,6 +72,7 @@ Then tell Muse in chat (paste the report code) — Muse publishes a fix and this
 <p class="small" id="reportnote"></p>
 </div></div>
 <div id="updatetoast" style="position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:40;background:#1dd1a1;color:#111;font-weight:800;border-radius:14px;padding:12px 18px;display:none;max-width:92vw;text-align:center"></div>
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <script type="module" src="./game.js"></script>
 </body></html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Vibe Game Maker</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#0b0e1a;color:#fff;font-family:system-ui,sans-serif}
+#app{position:fixed;inset:0}canvas{display:block}
+.panel{position:fixed;background:rgba(16,20,40,.88);border:1px solid #ffffff2a;border-radius:14px;padding:10px;backdrop-filter:blur(6px);z-index:5}
+#top{top:10px;left:10px;right:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#top b{font-size:18px}input,select,button{background:#1d2447;color:#fff;border:1px solid #ffffff33;border-radius:9px;padding:8px 10px;font-size:14px}
+button{cursor:pointer}button:hover{background:#2a3370}button.on{background:#ff9f43;color:#111;font-weight:700}
+#prompt{flex:1;min-width:180px}
+#palette{left:10px;bottom:10px;display:flex;gap:6px;flex-wrap:wrap;max-width:62vw;align-items:center}
+#chatbox{right:10px;bottom:10px;width:min(300px,44vw)}
+#chatlog{height:110px;overflow-y:auto;font-size:13px;line-height:1.45;margin-bottom:6px}
+#chatrow{display:flex;gap:6px}#chatin{flex:1;min-width:0}
+#hud{top:64px;left:10px;font-size:13px;line-height:1.5}
+#aibtn.listening{background:#e056fd;color:#111;font-weight:800;animation:pulse 1s infinite}
+@keyframes pulse{50%{filter:brightness(1.5)}}
+#aistatus{flex-basis:100%;font-size:13px;color:#f8c8ff;display:none}
+#voicebtn.on{background:#1dd1a1;color:#111;font-weight:800}
+#voicebtn.muted{background:#ff6b6b;color:#111;font-weight:800}
+#voiceroster{margin-top:4px}
+#voiceroster .who{opacity:.85}
+#voiceroster .talking{color:#1dd1a1;font-weight:800;opacity:1}
+#vr{position:fixed;right:10px;top:64px;z-index:6;background:#ff9f43;color:#111;font-weight:800;padding:12px 16px;border-radius:12px;display:none}
+#join{position:fixed;inset:0;background:rgba(5,8,20,.82);display:flex;align-items:center;justify-content:center;z-index:20}
+#join .card{background:#141a38;border:1px solid #ffffff33;border-radius:20px;padding:26px;width:min(420px,92vw);text-align:center}
+#join h1{margin:0 0 6px}#join p{opacity:.85;line-height:1.5}#join input{width:100%;margin:8px 0;font-size:17px;text-align:center}
+#join button{width:100%;background:#ff9f43;color:#111;font-weight:800;font-size:17px;padding:12px}
+.small{font-size:12px;opacity:.75}
+@media(max-width:700px){#hud{display:none}#chatlog{height:64px}}
+</style></head><body>
+<div id="app"></div>
+<div id="join"><div class="card">
+<h1>🎮 Vibe Game Maker</h1>
+<p>Make a game together. Prompt a world, place shapes, collect gems.<br>
+PC: WASD + drag mouse. Quest: tap <b>Enter VR</b>.</p>
+<input id="name" placeholder="Your name" maxlength="24">
+<input id="roomcode" placeholder="Room code (friend gave you) — blank = host" maxlength="8" style="text-transform:uppercase">
+<p class="small">🌐 Internet play: host gets a short code, friend types it — no IP, no port forwarding, works from Arizona 😭</p>
+<button id="joinbtn">🎮 Host / Join vibe</button>
+<p class="small" id="joinnote"></p>
+</div></div>
+<div class="panel" id="top">
+<b>🎮 Vibe</b><span id="ver" class="small" title="Game version — live patches update this without reinstalling">v…</span>
+<input id="prompt" placeholder='Prompt a world… "candy mountain" / "space lava forest"'>
+<button id="make">✨ Make it</button>
+<select id="template"><option value="">Templates…</option><option>candy</option><option>space</option><option>lava</option><option>forest</option><option>ocean</option><option>castle</option></select>
+<button id="clear">Clear</button>
+<button id="voicebtn" title="Voice chat: your mic is only used after you tap this and allow permission">🎙️ Enable mic</button>
+<button id="aibtn" title="Talk to the AI builder: tap (or hold) and say a world, like 'candy mountain with bounce pads'. Mic is only used while listening, after you allow permission.">🤖 Talk to AI</button>
+<button id="aivoicebtn" title="AI spoken replies on/off">🔊 AI voice</button>
+<button id="reportbtn" title="Tell Muse what doesn't work or your opinion — saved with a screenshot, Muse fixes it and the game live-patches">📝 Report / opinion</button>
+<button id="updatebtn" title="Check for a live patch from Muse now" style="display:none">🔄 Update</button>
+<div id="aistatus"></div>
+</div>
+<button id="vr">🥽 Enter VR</button>
+<div class="panel" id="hud">WASD move · Space jump · drag look<br>Click ground = place · right-click shape = delete<br><span id="status">offline</span> <span id="roominfo"></span> · <span id="gems">💎 0</span><div id="voiceroster"></div></div>
+<div class="panel" id="palette"></div>
+<div class="panel" id="chatbox"><div id="chatlog"></div><div id="chatrow"><input id="chatin" placeholder="Chat…" maxlength="200"><button id="send">Send</button></div></div>
+<div id="report" style="position:fixed;inset:0;background:rgba(5,8,20,.82);display:none;align-items:center;justify-content:center;z-index:30">
+<div class="card" style="background:#141a38;border:1px solid #ffffff33;border-radius:20px;padding:22px;width:min(460px,94vw)">
+<h2 style="margin:0 0 6px">📝 Tell Muse</h2>
+<p class="small">What doesn't work? Opinion? Idea? This saves on the host PC with a screenshot + game state.
+Then tell Muse in chat (paste the report code) — Muse publishes a fix and this game <b>live-patches itself</b>, no reinstall. Friend on Quest gets it too.</p>
+<textarea id="reporttext" rows="4" maxlength="1000" placeholder="e.g. bounce pads don't bounce when I'm in VR…" style="width:100%;background:#1d2447;color:#fff;border:1px solid #ffffff33;border-radius:9px;padding:9px;font-size:15px"></textarea>
+<label class="small"><input type="checkbox" id="reportshot" checked> include screenshot</label>
+<div style="display:flex;gap:8px;margin-top:10px">
+<button id="reportsend" style="flex:1;background:#ff9f43;color:#111;font-weight:800;padding:11px">Send report</button>
+<button id="reportcancel" style="padding:11px">Cancel</button></div>
+<p class="small" id="reportnote"></p>
+</div></div>
+<div id="updatetoast" style="position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:40;background:#1dd1a1;color:#111;font-weight:800;border-radius:14px;padding:12px 18px;display:none;max-width:92vw;text-align:center"></div>
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+<script type="module" src="./game.js"></script>
+</body></html>
