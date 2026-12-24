@@ -1,0 +1,154 @@
+# 🎮 Vibe Game Maker — PC + Quest
+
+Make a game together: prompt a world, place shapes (not just blocks), collect gems, chat, and talk with voice chat.
+David hosts on PC (.exe). Friend joins from Quest 1/2 — **APK app or Quest Browser** — on the **same Wi-Fi**.
+Not AAA — a real, playable vibe-coding sandbox you two share live.
+
+## ▶️ David (PC)
+1. Unzip `Vibe-Game-Maker-PC.zip` anywhere.
+2. Open the folder, double-click **`Vibe Game Maker.exe`**.
+   - Windows SmartScreen may warn (unsigned home build): **More info → Run anyway**.
+   - Windows Firewall may ask: **Allow** (private network) — that's how Quest joins.
+3. A popup shows the Quest address, like `https://192.168.1.50:8443`. Send it to your friend.
+4. Type your name → **Join the vibe** → tap **🎙️ Enable mic** → **Allow** (Windows may ask which mic).
+
+Controls: **WASD** move · **Shift** run · **Space** jump · **drag mouse** look ·
+**click ground** place selected shape · **right-click shape** delete ·
+palette = 12 shapes + color + size · prompt box + ✨ Make it · Templates dropdown.
+
+## 📱 Friend — Quest APK (sideload, Quest 1 or 2)
+`Vibe-Game-Maker-Quest.apk` (17 KB, signed debug APK) installs as a real app on the headset.
+**What it is, honestly:** a launcher + in-app game panel that connects to David's PC host —
+shared world, building, chat and voice chat work inside the app. It is **not** a native
+OpenXR build: true immersive VR is WebXR, which Quest only runs in Quest Browser, so the
+app's green **🥽 Enter immersive VR** button opens the same world there. Talk-to-AI speech
+recognition may not exist inside the app panel (typed prompts + spoken AI replies still
+work); use the Browser route for speech-to-text where supported.
+
+Install (one time):
+1. Friend turns on **Developer Mode**: Meta Horizon phone app → headset → Developer Mode ON
+   (needs a free Meta developer account/org — Meta's rule for sideloading, not ours).
+2. Easiest: **SideQuest** on a PC → plug Quest in by USB → drag `Vibe-Game-Maker-Quest.apk` in.
+   Or ADB: `adb install Vibe-Game-Maker-Quest.apk` (accept the USB debugging prompt in-headset).
+3. In headset: **Library → Unknown Sources → Vibe Game Maker**.
+4. David's exe running + same Wi-Fi → type his PC address (just `192.168.1.50` is fine) →
+   **▶ Play in this app** (allow mic when asked) or **🥽 Enter immersive VR**.
+   The address is remembered next launch. Back button returns to the menu.
+
+## 🥽 Friend (Quest 1 or 2, Browser route — no install)
+1. Same Wi-Fi as David's PC. David's .exe must be running.
+2. Open **Quest Browser**, go to the address from David's popup: `https://<PC-IP>:8443`
+3. Security warning (self-signed home server, normal): **Advanced → Proceed**.
+4. Type name → **Join the vibe** → tap **🎙️ Enable mic** → **Allow** → tap **🥽 Enter VR**.
+   Enable the mic *before* entering VR — the permission popup is a flat-browser thing.
+   - **Trigger** = place selected shape where you point
+   - **Grip** = cycle shape · **Thumbstick** = move · look around normally
+   - No Enter VR button? Reload the page once after Proceed. Still none = use flat browser mode (drag to look) — same world either way.
+5. Quest 1: works, lower resolution by design. Quest 2: smooth.
+
+## ✨ Prompting worlds
+Type stuff like: `candy mountain with bounce pads`, `space portal`, `lava volcano`,
+`forest trees`, `ocean`, `castle tower climb` → ✨ Make it rebuilds the shared world for everyone.
+Keywords matter: candy/space/lava/forest/ocean/castle themes, mountain/tower/climb = tall spiral,
+bounce/jelly = bounce pads, lava/fire, trees, portal. (Local vibe builder — instant, no API key, not a cloud LLM.)
+
+## 🤖 Talk to AI (speech → build)
+- Tap **🤖 Talk to AI** (or press **T**, or **A/X button in VR**) and say a world:
+  *"candy mountain with bounce pads"*, *"space portal"*, *"add more trees"*, *"more lava"*,
+  *"clear"*. Tap again to stop, or **hold the button** and release when done talking.
+- You see your words appear live in the prompt box. The AI builds/remixes the shared
+  world, then **replies in chat, as a floating bubble in the world (readable in VR),
+  and out loud** (🔊 AI voice button toggles spoken replies).
+- "add / more / put…" = remix (adds to current world). Anything else = new world.
+- Mic is used **only while listening**, after you tap and allow permission. While you
+  talk to the AI, voice-chat sending auto-mutes (friend doesn't hear your commands,
+  AI doesn't hear itself) and your old mute state comes back after.
+- **Where speech-to-text works:** Chrome on PC and Quest Browser *where supported*
+  (secure https page). The PC .exe (Electron) often can't reach the speech service —
+  then the AI tells you and focuses the prompt box: **type it, ✨ Make it, same build
+  + spoken reply**. Same typed fallback anywhere speech recognition is missing/denied.
+  Tip: David can also open `http://localhost:8377` in Chrome for working speech.
+
+## 🎙️ Voice chat (real, peer-to-peer)
+- Mic is **off by default**. Nothing uses your mic until you tap **🎙️ Enable mic** and allow permission.
+- Both players enable their mic → you hear each other. Audio goes **directly PC ↔ Quest on your Wi-Fi**
+  (WebRTC); the game server only passes the connection handshake, it never hears or records audio.
+- Tap the mic button again = **mute/unmute**. Right-click it = mic fully off.
+- **Speaking indicator:** green 🟢 + name in the HUD roster, and a green ring over the talking
+  player's avatar (so you can see it in VR too). Closer player = louder.
+- In VR: **Y / B button** toggles mute. (Quest Browser mic permission must be allowed first, flat mode.)
+- Mic needs a secure page: the PC app (localhost) and the Quest **https** address both count.
+  Plain `http://<IP>:8377` on another device will refuse the mic — use the https address.
+- Can't hear friend? Both mics enabled + unmuted? Tap/click the page once (browser audio rule).
+  Echo? Headphones help; echo cancellation is on.
+
+## 👥 Multiplayer (real, LAN)
+PC hosts the world. Synced live: avatars + name tags, every placed/deleted shape,
+prompt/template world rebuilds, chat, and voice. No accounts, no port forwarding, nothing leaves your Wi-Fi.
+Limits: same Wi-Fi only (not internet), world resets when host closes, ~800 objects max.
+
+## 📦 Files
+- `Vibe-Game-Maker-PC.zip` — Windows build (Electron; keep folder together, exe needs its DLLs)
+- `Vibe-Game-Maker-Quest.apk` — Quest 1/2 sideload app (launcher + panel; immersive VR via Browser button)
+- `vibe-game-source.zip` — full source incl. `quest-apk-src/`. Run without exe: install Node,
+  `cd app && node server.js`, then PC `http://localhost:8377`, Quest `https://<PC-IP>:8443`.
+  Rebuild APK: JDK 17 + Android SDK 34, `cd quest-apk-src && ./build-apk.sh`
+- `app/` — source (server.js host, game.js Three.js + WebXR, main.js Electron)
+- `preview.png` — screenshot from headless test
+
+## 🔧 Troubleshooting
+- Quest can't load page → same Wi-Fi? exe running? Firewall allowed? IP changed? (popup shows current IP each launch)
+- Enter VR missing → must be the **https** address (8443) after Proceed; http (8377) is flat-only.
+- Shapes lag → Clear button; fewer objects = faster, especially Quest 1.
+- Port busy → close other copy of the game.
+
+## ✅ Verified / ⚠️ untested
+Verified headlessly: server join ×2 players, shared object sync, HTTPS world fetch, SSE events,
+page renders 3D world + UI in Chromium (preview.png), Windows PE32+ exe packaged,
+voice signaling relay (offer/answer/ICE delivered only to the right player, muted players can't
+show as speaking, bad/unknown signals rejected), mic button renders in the top bar,
+talk-to-AI code syntax-checked + served over http/https with the 🤖 button present.
+Untested: real mic-to-mic audio, real Quest 1/2 headset session (incl. Quest Browser mic
+permission, Y/B mute, A/X talk-to-AI, and whether Quest Browser speech-to-text actually
+runs), real speech recognition in Chrome/Electron, exe double-click on David's PC,
+SmartScreen/firewall prompts.
+WebRTC audio itself could not be loopback-tested in the headless sandbox — first real test is
+David + friend both tapping Enable mic.
+APK: built + verified in VM — aapt2 badging (package `com.david.vibegame.quest`, minSdk 26,
+targetSdk 32, launchable MainActivity, INTERNET + RECORD_AUDIO), classes.dex present,
+apksigner verify passes (v2+v3, 1 signer, debug cert), zipalign applied, 17 KB.
+A native OpenXR/Godot APK was not built: it would be a separate rewrite of the world,
+multiplayer, voice and talk-to-AI, so the APK is the honest launcher/panel + Browser-VR
+route above. Untested: installing/launching on a real Quest 1/2, in-app WebView mic/WebRTC,
+and whether the green button opens Quest Browser on his headset — first real test is sideload.
+
+## 🔄 Live updates — report it, Muse fixes it, game patches itself
+**David's loop:**
+1. In game tap **📝 Report / opinion**, type what doesn't work / your opinion
+   (screenshot + game state attached automatically) → **Send report**.
+   It saves on your PC in `vibe-live/feedback/` next to the exe, and shows a report code.
+2. Tell Muse in chat: `report <code>: <what you wrote>` (or just tell Muse normally —
+   screenshots still help most).
+3. Muse fixes the code, bumps the version, publishes a patch. Your game checks every
+   2 minutes (or tap **🔄 Check update**), downloads it, verifies it, shows
+   “🔄 Live patch vX from Muse! Reloading…” and **hot-reloads — no reinstall**.
+   Your name auto-rejoins and the shared world stays (host keeps it).
+4. Friend on Quest: **nothing to do** — Quest loads the game from your PC host,
+   so when your host patches, his next load / reload is patched too. APK unchanged.
+
+Version shows top-left (`v1.3.0`). Patch safety: only `game.js`/`index.html`/`version.json`
+can patch (never server/certs), sha256 must match, syntax-checked before applying,
+previous version backed up in `vibe-live/backup/` — rollback: host PC only,
+`POST /api/update/rollback` (ask Muse) or copy backup files into `vibe-live/current/`.
+
+**Local-folder fallback (works today, no GitHub):** drop a patched `game.js` or
+`index.html` (or a `patch.json` manifest) into **`vibe-live/inbox/`** next to the exe —
+game applies it within seconds and reloads everyone live.
+
+**⚠️ One step needed for internet patches:** Muse's GitHub integration can't create
+repositories (403). David: create a **public** repo named **`vibe-game-maker`** at
+github.com/new, then in the Muse GitHub App repo selection tick it. After that Muse
+publishes patches to `patch/manifest.json` there and the game (already pointed at
+`raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/manifest.json`)
+auto-updates forever. Until then: local inbox + new zips from Muse.
+Muse publish command: `node tools/publish-patch.js "what changed"` then push `patch/`.
