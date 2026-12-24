@@ -1,7 +1,7 @@
 # 🎮 Vibe Game Maker — PC + Quest
 
 Make a game together: prompt a world, place shapes (not just blocks), collect gems, chat, and talk with voice chat.
-David hosts on PC (.exe). Friend joins from Quest 1/2 — **APK app or Quest Browser** — on the **same Wi-Fi**.
+David hosts on PC (.exe). Friend joins from Quest 1/2 — **APK app or Quest Browser** — **from anywhere (Arizona!) with a short room code. No IP address, no port forwarding.**
 Not AAA — a real, playable vibe-coding sandbox you two share live.
 
 ## ▶️ David (PC)
@@ -9,7 +9,7 @@ Not AAA — a real, playable vibe-coding sandbox you two share live.
 2. Open the folder, double-click **`Vibe Game Maker.exe`**.
    - Windows SmartScreen may warn (unsigned home build): **More info → Run anyway**.
    - Windows Firewall may ask: **Allow** (private network) — that's how Quest joins.
-3. A popup shows the Quest address, like `https://192.168.1.50:8443`. Send it to your friend.
+3. Type your name → **Host / Join vibe** (leave room code blank = you host). Game shows **🌐 Room CODE** top bar — send friend just that code.
 4. Type your name → **Join the vibe** → tap **🎙️ Enable mic** → **Allow** (Windows may ask which mic).
 
 Controls: **WASD** move · **Shift** run · **Space** jump · **drag mouse** look ·
@@ -31,14 +31,17 @@ Install (one time):
 2. Easiest: **SideQuest** on a PC → plug Quest in by USB → drag `Vibe-Game-Maker-Quest.apk` in.
    Or ADB: `adb install Vibe-Game-Maker-Quest.apk` (accept the USB debugging prompt in-headset).
 3. In headset: **Library → Unknown Sources → Vibe Game Maker**.
-4. David's exe running + same Wi-Fi → type his PC address (just `192.168.1.50` is fine) →
+4. David's exe running → type the **room code** he sent →
    **▶ Play in this app** (allow mic when asked) or **🥽 Enter immersive VR**.
-   The address is remembered next launch. Back button returns to the menu.
+   Code remembered next launch. Back button returns to menu.
+   **APK live-updates:** it loads the newest hosted game every launch, so Muse's
+   patches reach the Quest with no reinstall (only a brand-new APK feature needs re-sideload).
 
 ## 🥽 Friend (Quest 1 or 2, Browser route — no install)
-1. Same Wi-Fi as David's PC. David's .exe must be running.
-2. Open **Quest Browser**, go to the address from David's popup: `https://<PC-IP>:8443`
-3. Security warning (self-signed home server, normal): **Advanced → Proceed**.
+1. Anywhere with internet. David's .exe must be running and hosting.
+2. Open **Quest Browser**, go to the game link:
+   `https://rawcdn.githack.com/David-f160/vibe-game-maker/main/game/index.html`
+3. Type name + **room code** David sent → **Host / Join vibe**.
 4. Type name → **Join the vibe** → tap **🎙️ Enable mic** → **Allow** → tap **🥽 Enter VR**.
    Enable the mic *before* entering VR — the permission popup is a flat-browser thing.
    - **Trigger** = place selected shape where you point
@@ -82,10 +85,17 @@ bounce/jelly = bounce pads, lava/fire, trees, portal. (Local vibe builder — in
 - Can't hear friend? Both mics enabled + unmuted? Tap/click the page once (browser audio rule).
   Echo? Headphones help; echo cancellation is on.
 
-## 👥 Multiplayer (real, LAN)
-PC hosts the world. Synced live: avatars + name tags, every placed/deleted shape,
-prompt/template world rebuilds, chat, and voice. No accounts, no port forwarding, nothing leaves your Wi-Fi.
-Limits: same Wi-Fi only (not internet), world resets when host closes, ~800 objects max.
+## 👥 Multiplayer (internet room codes 🌐)
+PC exe hosts a room and shows a 6-character code. Friend anywhere (Arizona!) types
+the code in the APK or hosted game page — **no IP sharing, no port forwarding**.
+How: free PeerJS cloud signaling introduces the two devices, then world sync, chat
+and voice go peer-to-peer WebRTC (STUN + free TURN relay fallback for strict NATs).
+Synced live: avatars + name tags, placed/deleted shapes, prompt/template rebuilds,
+chat, voice, talk-to-AI builds. Same-Wi-Fi LAN joining still works as backup.
+Honest limits: **David's PC + game must stay on** (he's the host; world resets when
+he closes), free signaling/TURN can hiccup or fail on some strict NATs (retry,
+both on home Wi-Fi helps), ~800 objects max. First real Arizona test is the proof —
+two-client WebRTC couldn't be loopback-tested inside Muse's sandbox.
 
 ## 📦 Files
 - `Vibe-Game-Maker-PC.zip` — Windows build (Electron; keep folder together, exe needs its DLLs)
@@ -136,7 +146,7 @@ and whether the green button opens Quest Browser on his headset — first real t
 4. Friend on Quest: **nothing to do** — Quest loads the game from your PC host,
    so when your host patches, his next load / reload is patched too. APK unchanged.
 
-Version shows top-left (`v1.3.0`). Patch safety: only `game.js`/`index.html`/`version.json`
+Version shows top-left (`v1.4.0`). Patch safety: only `game.js`/`index.html`/`version.json`
 can patch (never server/certs), sha256 must match, syntax-checked before applying,
 previous version backed up in `vibe-live/backup/` — rollback: host PC only,
 `POST /api/update/rollback` (ask Muse) or copy backup files into `vibe-live/current/`.
@@ -145,10 +155,8 @@ previous version backed up in `vibe-live/backup/` — rollback: host PC only,
 `index.html` (or a `patch.json` manifest) into **`vibe-live/inbox/`** next to the exe —
 game applies it within seconds and reloads everyone live.
 
-**⚠️ One step needed for internet patches:** Muse's GitHub integration can't create
-repositories (403). David: create a **public** repo named **`vibe-game-maker`** at
-github.com/new, then in the Muse GitHub App repo selection tick it. After that Muse
-publishes patches to `patch/manifest.json` there and the game (already pointed at
-`raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/manifest.json`)
-auto-updates forever. Until then: local inbox + new zips from Muse.
+**Internet patches live:** repo `David-f160/vibe-game-maker` exists, patch channel
+published (v1.4.0 verified at raw.githubusercontent.com). PC exe auto-patches;
+Quest APK/hosted page loads newest game each launch + checks manifest and reloads
+on new patch — friend never reinstalls for game fixes.
 Muse publish command: `node tools/publish-patch.js "what changed"` then push `patch/`.
