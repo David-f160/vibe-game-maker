@@ -4,12 +4,12 @@ Make a game together: prompt a world, place shapes (not just blocks), collect ge
 David hosts on PC (.exe). Friend joins from Quest 1/2 — **APK app or Quest Browser** — **from anywhere (Arizona!) with a short room code. No IP address, no port forwarding.**
 Not AAA — a real, playable vibe-coding sandbox you two share live.
 
-## ▶️ David (PC) — v1.5.0 (AI understands commands)
+## ▶️ David (PC) — v1.6.0 (real AI architect + learning + walkable builds)
 **Replace the old build:** close the game, **delete the old `Vibe Game Maker-win32-x64` folder**
 (in Downloads — yes, delete it, incl. its `vibe-live` folder; nothing important is in there),
-then unzip the new `Vibe-Game-Maker-PC-v1.5.0.zip` fresh. Do NOT extract over the old folder.
-(Or just keep playing — v1.5.0 also arrives as a live patch.)
-Join card must show a big green **v1.5.0** badge. Host button now reacts instantly;
+then unzip the new `Vibe-Game-Maker-PC-v1.6.0.zip` fresh. Do NOT extract over the old folder.
+(Or just keep playing — v1.6.0 also arrives as a live patch; close + reopen the exe after it lands.)
+Join card must show a big green **v1.6.0** badge. Host button now reacts instantly;
 status line shows room code + signaling state (connecting/online/failed — solo/LAN works regardless).
 1. Unzip anywhere.
 2. Open the folder, double-click **`Vibe Game Maker.exe`**.
@@ -69,8 +69,33 @@ It builds **right in front of you** and replies naming exactly what it did:
   `night` · `make me faster` · `super jump` · `clear`
 - `help` lists examples in game. Normal chat ("hello friend") stays normal chat —
   only command-looking messages trigger the AI.
-(Local command parser — instant, no API key, not a cloud LLM. Unknown asks get an
-honest "I don't know that yet" + a crystal arch + examples, never fake scatter.)
+Builds are **walkable**: floors, roofs, stairs and platforms are standable, walls
+block you, doors are real gaps — walk into the house, climb the stairs to the loft,
+stand on the car roof or the castle wall. Textured materials (wood planks, stone,
+roof shingles, glass) + shadows.
+
+## 🧠 Real AI architect (Ollama on David's PC) + learning
+The AI can be a **real local LLM** that designs builds from the game rules — no API
+key, nothing leaves David's PC. One-time setup:
+1. Install **Ollama** from https://ollama.com (free, Windows).
+2. Open a terminal and run: `ollama pull qwen2.5:7b`  (about 4.7 GB; smaller/faster
+   option: `ollama pull llama3.2:3b`. David's GTX 1660 6GB handles 7B fine.)
+3. Leave Ollama running (it sits in the tray), reopen the game, tap **🧠 AI brain** —
+   it should say 🟢 Ollama online and list the model. Pick a different model there anytime.
+Then creative asks ("build a wizard tower with a balcony", "make a cozy cabin by a lake")
+go to the model with the game rules, current world, player position, friend presence and
+learned taste; it returns a structured build plan that the game validates part-by-part
+(sizes/positions clamped, glass non-solid) and places standable in front of you.
+Exact edits (remove/paint/resize/undo) stay instant and local. If Ollama is off or a
+plan fails, the built-in architect builds instead and says so — never fake scatter.
+Quest friend's build requests run on **David's PC brain** too, in front of the friend.
+
+**Learning (gets better over time):** after a build, rate it 👍/👎 (🧠 panel or type
+👍/👎 in chat) or correct it: `too small` · `too big` · `more detail` · `less detail` ·
+`I like purple`. The AI remembers build size, detail level, favourite colour, liked
+build kinds and notes **on David's PC**, applies them to future builds (corrections
+rebuild the last build your way), syncs the style to the friend's session, and can
+report back: ask `what have you learned`. **🧹 Reset memory** in the 🧠 panel wipes it.
 
 ## 🎙️ Voice chat (real, peer-to-peer)
 - Mic is **off by default**. Nothing uses your mic until you tap **🎙️ Enable mic** and allow permission.

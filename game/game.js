@@ -6,6 +6,8 @@ const renderer = new THREE.WebGLRenderer({ antialias:true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); // Quest 1 fallback friendly
 renderer.setSize(innerWidth, innerHeight);
 renderer.xr.enabled = true;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.getElementById('app').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -18,11 +20,14 @@ const rig = new THREE.Group(); rig.position.set(0, 0, 20); scene.add(rig);
 camera.position.set(0, 1.7, 0); rig.add(camera);
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x445533, 1.1));
-const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(20, 30, 10); scene.add(sun);
+const sun = new THREE.DirectionalLight(0xfff2dd, 1.9); sun.position.set(24, 34, 14);
+sun.castShadow = true; sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-45; sun.shadow.camera.right=45; sun.shadow.camera.top=45; sun.shadow.camera.bottom=-45;
+sun.shadow.camera.far=90; sun.shadow.bias=-0.0006; scene.add(sun);
 
 const ground = new THREE.Mesh(new THREE.CircleGeometry(45, 40),
   new THREE.MeshStandardMaterial({ color:0x58b368, roughness:1 }));
-ground.rotation.x = -Math.PI/2; ground.name = '__ground'; scene.add(ground);
+ground.rotation.x = -Math.PI/2; ground.name = '__ground'; ground.receiveShadow = true; scene.add(ground);
 // grid rings for depth
 for (let r=10;r<=40;r+=10){
   const ring = new THREE.Mesh(new THREE.RingGeometry(r-.06,r+.06,48),
@@ -44,20 +49,91 @@ const SHAPES = {
   lava:     { label:'🌋 Lava',     geo:()=>new THREE.CylinderGeometry(.9,.9,.18,20), emissive:0xff4400 },
   gem:      { label:'✨ Gem',      geo:()=>new THREE.OctahedronGeometry(.35), emissive:0x00ccff, spin:true },
   enemy:    { label:'👾 Enemy',   geo:()=>new THREE.IcosahedronGeometry(.68,0), emissive:0xff2233 },
+  wedge:    { label:'📐 Wedge',    geo:()=>{ // triangular prism: low edge at -z, high wall at +z, unit size
+      const v=[-.5,0,-.5, .5,0,-.5, .5,0,.5, -.5,0,.5, -.5,1,.5, .5,1,.5];
+      const idx=[0,2,1, 0,3,2, 3,4,5, 3,5,2, 0,1,5, 0,5,4, 0,4,3, 1,2,5];
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+      g.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,1,1,0,1,0,1,1,1],2));
+      g.setIndex(idx); g.computeVertexNormals(); return g; } },
   portal:   { label:'🌀 Portal',   geo:()=>new THREE.TorusGeometry(1.1,.16,12,32), emissive:0xaa44ff, spin:true },
 };
-const geoCache = {}, matCache = {};
+const geoCache = {}, matCache = {}, texCache = {};
+// Procedural canvas textures: wood planks, stone brick, roof shingles, brick,
+// concrete, metal, leaf, sand, plaster, glass. Grayscale-ish so color tints it.
+function makeTexture(kind){
+  if(texCache[kind]) return texCache[kind];
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  const g=c.getContext('2d'); g.fillStyle='#ffffff'; g.fillRect(0,0,128,128);
+  const shade=(a)=>`rgba(0,0,0,${a})`, lite=(a)=>`rgba(255,255,255,${a})`;
+  let seedT=kind.length*37+11; const tr=()=>{seedT=(seedT*1103515245+12345)%2147483648;return seedT/2147483648;};
+  if(kind==='wood'||kind==='planks'){
+    for(let y=0;y<128;y+=21){ g.fillStyle=shade(.10+tr()*.12); g.fillRect(0,y,128,21);
+      g.fillStyle=shade(.45); g.fillRect(0,y,128,2);
+      for(let i=0;i<7;i++){ g.strokeStyle=shade(.16); g.beginPath();
+        const yy=y+3+tr()*16; g.moveTo(0,yy); g.bezierCurveTo(40,yy+tr()*3-1.5,90,yy+tr()*3-1.5,128,yy); g.stroke(); }
+      g.fillStyle=shade(.5); g.fillRect(tr()*110,y,2,21); }
+  } else if(kind==='stone'||kind==='brick'){
+    const bh=kind==='brick'?16:26, bw=kind==='brick'?42:52;
+    for(let y=0,row=0;y<128;y+=bh,row++) for(let x=-bw;x<128+bw;x+=bw){
+      const ox=x+(row%2?bw/2:0);
+      g.fillStyle=shade(.05+tr()*.16); g.fillRect(ox+2,y+2,bw-4,bh-4);
+      g.fillStyle=lite(.16); g.fillRect(ox+2,y+2,bw-4,3); }
+    g.fillStyle=shade(.4); for(let y=0;y<=128;y+=bh)g.fillRect(0,y-1,128,2);
+  } else if(kind==='roof'){
+    for(let y=0,row=0;y<128;y+=18,row++) for(let x=-32;x<160;x+=32){
+      const ox=x+(row%2?16:0);
+      g.fillStyle=shade(.08+tr()*.18); g.beginPath();
+      g.moveTo(ox,y); g.lineTo(ox+30,y); g.lineTo(ox+30,y+14);
+      g.quadraticCurveTo(ox+15,y+22,ox,y+14); g.closePath(); g.fill();
+      g.strokeStyle=shade(.45); g.stroke(); }
+  } else if(kind==='metal'){
+    for(let i=0;i<260;i++){ g.fillStyle=tr()>.5?shade(.10):lite(.14);
+      g.fillRect(tr()*128,tr()*128,10+tr()*30,1); }
+    g.fillStyle=shade(.35); g.fillRect(0,0,128,2); g.fillRect(0,126,128,2);
+  } else if(kind==='leaf'){
+    for(let i=0;i<420;i++){ g.fillStyle=shade(.06+tr()*.24);
+      g.beginPath(); g.ellipse(tr()*128,tr()*128,3+tr()*5,2+tr()*3,tr()*3,0,7); g.fill(); }
+  } else if(kind==='glass'){
+    const gr=g.createLinearGradient(0,0,128,128);
+    gr.addColorStop(0,'rgba(255,255,255,.95)'); gr.addColorStop(.45,'rgba(255,255,255,.55)');
+    gr.addColorStop(.55,'rgba(255,255,255,.9)'); gr.addColorStop(1,'rgba(255,255,255,.5)');
+    g.fillStyle=gr; g.fillRect(0,0,128,128);
+  } else { // plaster / concrete / sand / plain: fine noise
+    for(let i=0;i<1600;i++){ g.fillStyle=tr()>.5?shade(.07):lite(.10);
+      g.fillRect(tr()*128,tr()*128,2,2); }
+    if(kind==='concrete'){ g.fillStyle=shade(.3); g.fillRect(0,63,128,2); g.fillRect(63,0,2,128); }
+  }
+  const tex=new THREE.CanvasTexture(c);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.colorSpace=THREE.SRGBColorSpace;
+  texCache[kind]=tex; return tex;
+}
+const MAT_ROUGH={wood:.8,planks:.8,stone:.95,brick:.9,roof:.85,metal:.35,leaf:1,glass:.08,
+  plaster:.9,concrete:.95,sand:1,plain:.6};
+function materialFor(o){
+  const mat=o.mat||(o.tag==='structure'?'plaster':'plain');
+  const key=mat+'|'+o.color+'|'+o.shape;
+  if(!matCache[key]){
+    const def=SHAPES[o.shape]||{};
+    const m=new THREE.MeshStandardMaterial({ color:o.color,
+      roughness:MAT_ROUGH[mat]??.6, metalness:mat==='metal'?.55:0,
+      emissive:def.emissive||0x000000, emissiveIntensity:def.emissive?.9:0 });
+    if(mat!=='plain'){ m.map=makeTexture(mat); }
+    if(mat==='glass'){ m.transparent=true; m.opacity=.45; }
+    matCache[key]=m;
+  }
+  return matCache[key];
+}
 function meshFor(o){
   if(!geoCache[o.shape]) geoCache[o.shape] = (SHAPES[o.shape]||SHAPES.box).geo();
-  const key = o.shape+o.color;
-  if(!matCache[key]){
-    const def = SHAPES[o.shape]||{};
-    matCache[key] = new THREE.MeshStandardMaterial({ color:o.color, roughness:.55,
-      emissive:def.emissive||0x000000, emissiveIntensity:def.emissive?.9:0 });
-  }
-  const m = new THREE.Mesh(geoCache[o.shape], matCache[key]);
-  m.position.set(o.x,o.y,o.z); m.scale.setScalar(o.s||1); m.rotation.y = o.ry||0;
-  if((SHAPES[o.shape]||{}).tilt) m.rotation.x = SHAPES[o.shape].tilt;
+  const m = new THREE.Mesh(geoCache[o.shape], materialFor(o));
+  m.position.set(o.x,o.y,o.z);
+  const s=o.s||1;
+  m.scale.set(s*(o.sx||1), s*(o.sy||1), s*(o.sz||1));
+  m.rotation.set(o.rx||0, o.ry||0, o.rz||0);
+  if((SHAPES[o.shape]||{}).tilt && o.rx==null) m.rotation.x = SHAPES[o.shape].tilt;
+  m.castShadow = o.shape!=='gem' && o.mat!=='glass';
+  m.receiveShadow = true;
   m.userData.id = o.id; m.userData.shape = o.shape;
   return m;
 }
@@ -97,8 +173,8 @@ function sendAction(action, extra={}, exceptId){
   if(serverJoined) return post('/api/action', { action, ...extra });
   return Promise.resolve({ok:true});
 }
-function place(shape, color, x, y, z, s=1, ry, tag){
-  const o = { id: crypto.randomUUID(), shape, color, x:+x.toFixed(2), y:+y.toFixed(2), z:+z.toFixed(2), s, ry:ry!=null?ry:Math.random()*Math.PI, ...(tag?{tag}:{}) };
+function place(shape, color, x, y, z, s=1, ry, tag, opts={}){
+  const o = { id: crypto.randomUUID(), shape, color, x:+x.toFixed(2), y:+y.toFixed(2), z:+z.toFixed(2), s, ry:ry!=null?ry:Math.random()*Math.PI, ...(tag?{tag}:{}), ...opts };
   addObject(o); sendAction('add', { object:o });
   return o;
 }
@@ -212,7 +288,7 @@ function startHosting(tries=0){
     const colors=['#54a0ff','#1dd1a1','#f368e0','#feca57','#48dbfb','#ff6b6b'];
     const gp={id:gid,name:'Friend',color:colors[guestConns.size%colors.length],x:0,y:1.7,z:8,ry:0,voice:false,muted:true,speaking:false};
     conn.on('open',()=>{ guestConns.set(gid,conn); remotePlayers.set(gid,gp);
-      conn.send({t:'welcome',id:gid,color:gp.color,objects:[...world.values()].map(w=>w.data),chat:chatHistory,players:combinedPlayers()});
+      conn.send({t:'welcome',id:gid,color:gp.color,objects:[...world.values()].map(w=>w.data),chat:chatHistory,players:combinedPlayers(),learn:learnSummary()});
       chatLine('🌐',gp.name+' connecting…'); syncPlayers(combinedPlayers()); });
     conn.on('data',d=>handleGuestData(gid,gp,conn,d));
     conn.on('close',()=>{ guestConns.delete(gid); remotePlayers.delete(gid); chatLine('🌐',gp.name+' left'); syncPlayers(combinedPlayers()); });
@@ -226,6 +302,10 @@ function handleGuestData(gid,gp,conn,d){
   if(d.t==='hello'){ gp.name=String(d.name||'Friend').slice(0,24); chatLine('🌐',gp.name+' joined from the internet 🎉'); broadcastGuests({t:'chat',name:'🌐',text:gp.name+' joined'},gid); }
   else if(d.t==='state'){ Object.assign(gp,{x:+d.x||0,y:+d.y||1.7,z:+d.z||0,ry:+d.ry||0}); }
   else if(d.t==='voice-state'){ gp.voice=!!d.voice; gp.muted=d.muted!==false; gp.speaking=!!d.speaking&&gp.voice&&!gp.muted; }
+  else if(d.t==='ai'){ aiOrigin={x:+d.x||0,z:+d.z||0,yaw:+d.yaw||0};
+    chatLine('🧠',(d.name||gp.name)+' asked the AI: "'+String(d.text||'').slice(0,80)+'"');
+    Promise.resolve(aiCommand(String(d.text||''),'guest',{fromHost:true}))
+      .catch(()=>{}).finally(()=>{ aiOrigin=null; }); }
   else if(d.t==='action'){
     const {action,extra={}}=d;
     if(action==='add'&&extra.object) addObject(extra.object);
@@ -250,6 +330,9 @@ function joinRemoteGuest(name, code){
     hostConn.on('open',()=>{ clearTimeout(timeout); signalState='📡 connected to host'; hostConn.send({t:'hello',name}); showRoom(); });
     hostConn.on('data',d=>{
       if(d.t==='welcome'){ myId=d.id; myColor=d.color; loadWorld(d.objects&&d.objects.length?d.objects:template('candy'));
+        if(d.learn&&d.learn.prefs){ learnState.prefs={...learnState.prefs,...d.learn.prefs};
+          learnState.likes=d.learn.likes||{}; learnState.notes=d.learn.notes||[];
+          chatLine('🧠','Host AI taste synced: '+learnText()); renderLearnPanel(); }
         (d.chat||[]).forEach(m=>chatLine(m.name,m.text)); syncPlayers(d.players||[]); chatLine('🌐','Connected! You are in the vibe 🎉'); }
       else if(d.t==='players') syncPlayers(d.players);
       else if(d.t==='chat') chatLine(d.name,d.text);
@@ -261,6 +344,8 @@ function joinRemoteGuest(name, code){
         else if(action==='env') applyEnv(extra,false);
         else if(action==='chat') chatLine(extra.name||'Player',extra.text||''); }
       else if(d.t==='update') onLiveUpdate(d);
+      else if(d.t==='learn'&&d.learn){ learnState.prefs={...learnState.prefs,...d.learn.prefs};
+        learnState.likes=d.learn.likes||learnState.likes; renderLearnPanel(); }
     });
     hostConn.on('close',()=>chatLine('🌐','Host disconnected — room closed.'));
     hostConn.on('error',e=>chatLine('🌐','Connection error: '+e.type));
@@ -473,6 +558,7 @@ function updateVoiceVolumes(){
   }
 }
 updateVoiceButton();
+setTimeout(()=>{ try{wireAiPanel();}catch(e){} },0);
 
 
 
@@ -684,8 +770,11 @@ const AI_SHAPES=[ // [words, shape, singular, plural]
 ];
 let lastAiCommand='', lastAiBatch=[], aiUndoStack=[], playerSpeedMul=1, playerJumpVel=6.2, enemyBumpAt=0;
 const aiRnd=(a,b)=>a+Math.random()*(b-a);
-function aiFront(dist=7){ const f={x:-Math.sin(yaw),z:-Math.cos(yaw)}, r={x:Math.cos(yaw),z:-Math.sin(yaw)};
-  return {cx:rig.position.x+f.x*dist, cz:rig.position.z+f.z*dist, f, r}; }
+let aiOrigin=null; // {x,z,yaw} when building for the Quest friend
+function aiFront(dist=7){ const oy=aiOrigin?aiOrigin.yaw:yaw;
+  const ox=aiOrigin?aiOrigin.x:rig.position.x, oz=aiOrigin?aiOrigin.z:rig.position.z;
+  const f={x:-Math.sin(oy),z:-Math.cos(oy)}, r={x:Math.cos(oy),z:-Math.sin(oy)};
+  return {cx:ox+f.x*dist, cz:oz+f.z*dist, f, r, oy}; }
 function aiCount(t, def=1){
   const m=t.match(/\b(\d{1,3})\b/); if(m) return Math.min(40,Math.max(1,+m[1]));
   const words={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,
@@ -755,7 +844,9 @@ function aiAddShapes(t, sh, n, col, scale){
 }
 // ---- structures: built piece by piece in front of the player ----
 function aiBuilder(dist=10, clearR=8, corridor=0){
-  const {cx,cz,f,r}=aiFront(dist); const ids=[]; let cleared=0;
+  const K=(typeof learnState!=='undefined'&&learnState.prefs.scale)||1; // learned size taste
+  dist*=K; clearR*=K; corridor*=K;
+  const {cx,cz,f,r,oy}=aiFront(dist); const ids=[]; let cleared=0;
   for(const w of [...world.values()]){
     const dx=w.data.x-cx, dz=w.data.z-cz;
     const side=dx*r.x+dz*r.z, fwd=dx*f.x+dz*f.z;
@@ -764,71 +855,185 @@ function aiBuilder(dist=10, clearR=8, corridor=0){
     const hit=clearable&&(corridor ? (Math.abs(side)<corridor && fwd>-20 && fwd<20)
                        : Math.hypot(dx,dz)<clearR);
     if(hit){ removeObject(w.data.id); sendAction('remove',{id:w.data.id}); cleared++; } }
-  const add=(shape,color,side,fwd,y,s=1,ry=0)=>{
-    const o=place(shape,color,cx+r.x*side+f.x*fwd,y,cz+r.z*side+f.z*fwd,s,yaw+ry,'structure');
+  const add=(shape,color,side,fwd,y,sc=1,ry=0,opts={})=>{
+    const o2={...opts};
+    for(const k of ['sx','sy','sz']) if(o2[k]!=null) o2[k]=+(o2[k]*K).toFixed(3);
+    const o=place(shape,color,cx+r.x*side*K+f.x*fwd*K,y*K,cz+r.z*side*K+f.z*fwd*K,sc*K,oy+ry,'structure',o2);
     ids.push(o.id); return o; };
-  return {add,ids,cleared,done(detail){ lastAiBatch=ids;
+  return {add,ids,cleared,K,done(detail){ lastAiBatch=ids;
     return {count:ids.length,detail:detail+(cleared?`, cleared ${cleared} old things to make space`:'')}; }};
 }
 function aiStructure(kind,t,col){
   const main=col?col.hex:null;
   if(kind==='house'||kind==='treehouse'){
-    const b=aiBuilder(13,7.2), wall=main||'#f5cd79', roof='#e84118';
-    if(kind==='treehouse'){ b.add('cylinder','#8b5a2b',0,0,2.2,3); b.add('tree','#27ae60',0,0,6.4,2.6);
-      for(let i=0;i<5;i++) b.add('ramp','#a67c52',2.6,-2+i*.9,.5+i*.8,1.1); }
-    const y0=kind==='treehouse'?3.4:0;
-    for(let x=-2;x<=2;x++)for(let z=-2;z<=2;z++) b.add('box','#b08968',x*1.35,z*1.35,y0+.25,1.35);
-    for(let lvl=0;lvl<3;lvl++){ const y=y0+1.1+lvl*1.25;
-      for(let x=-2;x<=2;x++){ b.add('box',wall,x*1.35,2.7,y,1.3);
-        if(!(x===0&&lvl<2)) b.add('box',wall,x*1.35,-2.7,y,1.3); }
-      for(let z=-1;z<=1;z++){ b.add('box',wall,-2.7,z*1.35,y,1.3); b.add('box',wall,2.7,z*1.35,y,1.3); } }
-    b.add('box','#6d4c2f',0,-2.75,y0+1.15,1.25); // door
-    b.add('crystal','#74b9ff',-1.35,-2.85,y0+2.35,.8); b.add('crystal','#74b9ff',1.35,-2.85,y0+2.35,.8);
-    for(let i=0;i<5;i++){ b.add('ramp',roof,-2.7+i*1.35,-1.5,y0+4.6,1.7);
-      b.add('ramp',roof,-2.7+i*1.35,1.5,y0+4.6,1.7,Math.PI); }
-    for(let i=0;i<5;i++) b.add('box',roof,-2.7+i*1.35,0,y0+5.5,1.25);
-    b.add('cylinder','#95a5a6',1.9,1.6,y0+5.9,1.1);
-    b.add('gem','#ffeaa7',0,-3.6,y0+2.6,1.2);
-    if(kind==='house'){ b.add('tree','#27ae60',-4.6,-1,1.5,1.6); b.add('tree','#27ae60',4.6,-.4,1.5,1.4);
-      for(let i=0;i<3;i++) b.add('cylinder','#dfe6e9',0,-4.4-i*1.5,.15,1.1); }
-    return b.done(`walls, ${kind==='treehouse'?'a giant tree + ladder ramps, ':''}roof, door, 2 windows, chimney${kind==='house'?', path + 2 trees':''}`);
+    // Real house: floor you stand on, door you walk through, stairs to a
+    // loft, pitched roof. Dimensions in metres, front (-z) faces player.
+    const b=aiBuilder(12,8.5), wall=main||'#f2d8a7', roofC='#b03a2e', wood='#8b5a2b';
+    const detail=(typeof learnState!=='undefined'&&learnState.prefs.detail)||1;
+    if(kind==='treehouse'){
+      b.add('cylinder',wood,0,0,1.6,1,0,{sx:2.2,sy:2,sz:2.2,mat:'wood'});       // trunk
+      b.add('sphere','#2e7d32',0,0,8.6,1,0,{sx:7,sy:3.4,sz:7,mat:'leaf',solid:false});
+      for(let i=0;i<7;i++) b.add('box',wood,2.9,-3.4+i*.95,.25+i*.48,1,0,{sx:1.3,sy:.22,sz:1,mat:'planks'}); // stair steps up
+    }
+    const y0=kind==='treehouse'?3.3:0;                       // floor top height
+    // floor slab (standable) + porch + entry steps
+    b.add('box',wood,0,0,y0-.2,1,0,{sx:9.4,sy:.4,sz:7.8,mat:'planks',role:'floor'});
+    if(kind==='house'){
+      b.add('box',wood,0,-4.6,-.14,1,0,{sx:3.4,sy:.28,sz:1.1,mat:'planks'});    // porch top 0
+      b.add('box','#a67c52',0,-5.5,-.32,1,0,{sx:2.6,sy:.24,sz:.9,mat:'planks'}); // step
+      b.add('cylinder',wood,-1.5,-5,.9,1,0,{sx:.5,sy:1.6,sz:.5,mat:'wood'});
+      b.add('cylinder',wood,1.5,-5,.9,1,0,{sx:.5,sy:1.6,sz:.5,mat:'wood'});
+      b.add('box',roofC,0,-4.9,2.85,1,0,{sx:3.8,sy:.18,sz:2,rx:.35,mat:'roof'}); // porch roof
+    }
+    const wallMat=main?'plaster':'plaster', H=3.2, top=y0+H;
+    // back + side walls (solid, full height)
+    b.add('box',wall,0,3.75,y0+H/2,1,0,{sx:9.4,sy:H,sz:.3,mat:wallMat,role:'wall'});
+    b.add('box',wall,-4.55,0,y0+H/2,1,0,{sx:.3,sy:H,sz:7.8,mat:wallMat,role:'wall'});
+    b.add('box',wall,4.55,0,y0+H/2,1,0,{sx:.3,sy:H,sz:7.8,mat:wallMat,role:'wall'});
+    // front wall: two segments + lintel over a real 1.3m doorway
+    b.add('box',wall,-2.68,-3.75,y0+H/2,1,0,{sx:4.05,sy:H,sz:.3,mat:wallMat,role:'wall'});
+    b.add('box',wall,2.68,-3.75,y0+H/2,1,0,{sx:4.05,sy:H,sz:.3,mat:wallMat,role:'wall'});
+    b.add('box',wall,0,-3.75,y0+2.35+.425,1,0,{sx:1.3,sy:.85,sz:.3,mat:wallMat,role:'wall'});
+    // open door panel swung inside + handle
+    b.add('box','#6d4c2f',-.95,-3.15,y0+1.15,1,.7,{sx:1.15,sy:2.3,sz:.09,mat:'wood'});
+    b.add('sphere','#f6b93b',-.45,-2.85,y0+1.1,.16);
+    // windows: glass (see-through, non-solid) + frames + sills, front & sides
+    const win=(side,fwd,ry)=>{
+      b.add('box','#aee2ff',side,fwd,y0+1.9,1,ry,{sx:1.5,sy:1.3,sz:.08,mat:'glass',solid:false});
+      b.add('box','#ffffff',side,fwd,y0+2.6,1,ry,{sx:1.7,sy:.14,sz:.16,mat:'wood'});
+      b.add('box','#ffffff',side,fwd,y0+1.2,1,ry,{sx:1.7,sy:.14,sz:.2,mat:'wood'});
+      b.add('box','#ffffff',side,fwd,y0+1.9,1,ry,{sx:.1,sy:1.3,sz:.12,mat:'wood',solid:false});
+    };
+    win(-2.7,-3.78,0); win(2.7,-3.78,0); win(-4.58,.6,Math.PI/2); win(4.58,.6,Math.PI/2);
+    // pitched roof: two standable slabs + ridge + gable wedges + chimney
+    b.add('box',roofC,0,-2.05,top+.95,1,0,{sx:10,sy:.24,sz:4.9,rx:.58,mat:'roof',role:'roof'});
+    b.add('box',roofC,0,2.05,top+.95,1,0,{sx:10,sy:.24,sz:4.9,rx:-.58,mat:'roof',role:'roof'});
+    b.add('box','#7b241c',0,0,top+2.05,1,0,{sx:10.1,sy:.3,sz:.5,mat:'roof',role:'roof'});
+    b.add('wedge',wall,-4.55,0,top,1,0,{sx:.3,sy:2,sz:7.5,mat:wallMat,role:'wall'});
+    b.add('wedge',wall,4.55,0,top,1,0,{sx:.3,sy:2,sz:7.5,mat:wallMat,role:'wall'});
+    b.add('box','#95a5a6',3,1.8,top+1.7,1,0,{sx:.8,sy:2.4,sz:.8,mat:'brick'});
+    b.add('box','#7f8c8d',3,1.8,top+3,1,0,{sx:1.05,sy:.22,sz:1.05,mat:'stone'});
+    // interior: rug, sofa, table+chairs, kitchen counter, fireplace, lamp
+    b.add('box','#c0392b',-1.6,-.6,y0+.05,1,0,{sx:3.6,sy:.1,sz:2.6,mat:'plain',solid:false});
+    b.add('box','#2980b9',-3.6,-.6,y0+.45,1,0,{sx:1.1,sy:.9,sz:2.8,mat:'plain'});      // sofa seat
+    b.add('box','#2471a3',-4.15,-.6,y0+.95,1,0,{sx:.35,sy:1.1,sz:2.8,mat:'plain'});    // sofa back
+    b.add('box',wood,-1.4,-.6,y0+.75,1,0,{sx:1.9,sy:.14,sz:1.1,mat:'wood'});           // table top (standable)
+    for(const [lx,lz] of [[-.8,-.45],[.8,-.45],[-.8,.45],[.8,.45]])
+      b.add('box',wood,-1.4+lx,-.6+lz,y0+.36,1,0,{sx:.12,sy:.72,sz:.12,mat:'wood'});
+    b.add('box','#e67e22',-1.4,-1.75,y0+.45,1,0,{sx:.55,sy:.9,sz:.55,mat:'wood'});      // chair
+    b.add('box','#e67e22',-1.4,.55,y0+.45,1,0,{sx:.55,sy:.9,sz:.55,mat:'wood'});
+    b.add('box','#ecf0f1',3.4,3.1,y0+.55,1,0,{sx:2.2,sy:1.1,sz:.9,mat:'concrete'});    // kitchen counter
+    b.add('box','#2f3542',2.6,3.1,y0+1.14,1,0,{sx:.7,sy:.08,sz:.7,mat:'metal',solid:false}); // stove
+    b.add('box','#7f8c8d',-4.15,2.9,y0+1,1,0,{sx:.7,sy:2,sz:1.6,mat:'stone'});         // fireplace
+    b.add('lava','#ff6b35',-3.75,2.9,y0+.3,1,0,{sx:.5,sy:.5,sz:1,mat:'plain'});
+    b.add('cylinder','#2f3542',.6,-2.6,y0+.85,1,0,{sx:.14,sy:1.7,sz:.14,mat:'metal'}); // lamp stand
+    b.add('gem','#ffeaa7',.6,-2.6,y0+1.85,.75);
+    if(detail>=1){ // bookshelf with colorful books + plant + picture
+      b.add('box',wood,4.15,-2.2,y0+1.1,1,0,{sx:.45,sy:2.2,sz:1.6,mat:'wood'});
+      ['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#1abc9c'].forEach((c,i)=>
+        b.add('box',c,3.88,-2.75+i*.22,y0+1.35,1,0,{sx:.14,sy:.65,sz:.18,mat:'plain',solid:false}));
+      b.add('cylinder','#b03a2e',3.9,-3.1,y0+.3,1,0,{sx:.55,sy:.6,sz:.55,mat:'brick'});
+      b.add('sphere','#27ae60',3.9,-3.1,y0+1,.75,0,{mat:'leaf',solid:false});
+      b.add('box','#f39c12',-2,3.55,y0+2,1,0,{sx:1.6,sy:1.1,sz:.08,mat:'plain',solid:false});
+    }
+    // stairs up the right wall to a loft with a bed (all standable)
+    for(let i=0;i<8;i++)
+      b.add('box',wood,3.75,2.9-i*.62,y0+.17+i*.3,1,0,{sx:1.3,sy:.34+i*.0,sz:.66,mat:'planks',role:'stair'});
+    // fix stair heights: each step top = y0+.34*(i+1) approx via sy/pos above is fine visually;
+    b.add('box',wood,0,-1.2,y0+2.62,1,0,{sx:4.9,sy:.26,sz:4.6,mat:'planks',role:'floor'}); // loft floor (stairwell stays open at x>2.45)
+    b.add('box',wood,2.45,-1.2,y0+3.15,1,0,{sx:.12,sy:.8,sz:4.6,mat:'wood',solid:false});     // railing
+    b.add('box','#ecf0f1',1.2,-2.6,y0+2.95,1,0,{sx:1.7,sy:.4,sz:2.6,mat:'plain'});           // bed
+    b.add('box','#3498db',1.2,-2.2,y0+3.2,1,0,{sx:1.75,sy:.16,sz:1.7,mat:'plain',solid:false}); // blanket
+    b.add('box','#ffffff',1.2,-3.55,y0+3.22,1,0,{sx:1.1,sy:.22,sz:.6,mat:'plain',solid:false}); // pillow
+    b.add('gem','#ffeaa7',1.2,-3.2,y0+3.5,.6);
+    if(kind==='house'){
+      b.add('tree','#27ae60',-6.4,-2,1.6,1.9,0,{mat:'leaf'});
+      b.add('tree','#229954',6.6,-.6,1.4,1.6,0,{mat:'leaf'});
+      for(let i=0;i<4;i++) b.add('cylinder','#dfe6e9',0,-6.6-i*1.5,.09,1,0,{sx:1.5,sy:.18,sz:1.5,mat:'stone'});
+      b.add('box',wood,-5.8,2.6,.5,1,0,{sx:1.8,sy:1,sz:.14,mat:'wood'}); // fence bits
+      b.add('box',wood,5.8,2.6,.5,1,0,{sx:1.8,sy:1,sz:.14,mat:'wood'});
+      if(detail>=2){ b.add('sphere','#fd79a8',-5.6,-4.4,.5,.7,0,{mat:'leaf',solid:false});
+        b.add('sphere','#feca57',5.6,-4.4,.5,.7,0,{mat:'leaf',solid:false});
+        b.add('box','#2f3542',-1.9,-4.05,1.5,1,0,{sx:.5,sy:.7,sz:.12,mat:'metal',solid:false}); }
+    }
+    return b.done('standable floor, walk-through door, glass windows, sofa/table/kitchen/fireplace, stairs to a loft bed, pitched roof you can climb'+(kind==='treehouse'?', giant tree + entry stairs':', porch, path + trees'));
   }
   if(kind==='car'){
-    const b=aiBuilder(9,6), body=main||'#e84118';
-    for(let i=0;i<4;i++) b.add('box',body,0,-2.4+i*1.55,.85,1.55);
-    b.add('box',body,0,-.4,1.95,1.45); b.add('box',body,0,1.05,1.95,1.45);
-    b.add('crystal','#74b9ff',0,-1.35,1.95,1); b.add('crystal','#74b9ff',0,2,1.95,1);
-    for(const [sx,sz] of [[-1.15,-2.2],[1.15,-2.2],[-1.15,2.2],[1.15,2.2]]){
-      b.add('torus','#2f3542',sx,sz,.62,1.05,Math.PI/2); b.add('sphere','#dfe6e9',sx,sz,.62,.5); }
-    b.add('gem','#ffeaa7',-.7,-3.35,.95,.8); b.add('gem','#ffeaa7',.7,-3.35,.95,.8);
-    b.add('box','#2f3542',0,3.15,1.75,1.5); b.add('cylinder','#95a5a6',.7,3.3,.5,.7);
-    return b.done('body, cabin, windows, 4 wheels, headlights + spoiler');
+    const b=aiBuilder(9,6.5), body=main||'#c0392b';
+    b.add('box',body,0,0,.72,1,0,{sx:2.1,sy:.75,sz:4.8,mat:'metal',role:'floor'});        // body (standable)
+    b.add('wedge',body,0,-2.75,.35,1,0,{sx:2,sy:.75,sz:.9,mat:'metal'});                  // hood slope
+    b.add('box','#aee2ff',0,.25,1.55,1,0,{sx:1.9,sy:.95,sz:2.2,mat:'glass',solid:false}); // cabin glass
+    b.add('box',body,0,.25,2.12,1,0,{sx:2,sy:.18,sz:2.4,mat:'metal',role:'roof'});        // roof (standable)
+    for(const [px,pz] of [[-.92,-.75],[.92,-.75],[-.92,1.25],[.92,1.25]])
+      b.add('box',body,px,pz,1.55,1,0,{sx:.16,sy:.95,sz:.16,mat:'metal'});                // pillars
+    b.add('box','#2f3542',-.5,.7,1.05,1,0,{sx:.7,sy:.5,sz:.7,mat:'plain'});               // seats
+    b.add('box','#2f3542',.5,.7,1.05,1,0,{sx:.7,sy:.5,sz:.7,mat:'plain'});
+    b.add('torus','#2f3542',-.5,-.55,1.45,.42,0,{rz:1.2,mat:'plain',solid:false});        // steering wheel
+    for(const [sx,sz] of [[-1.08,-1.65],[1.08,-1.65],[-1.08,1.65],[1.08,1.65]]){
+      b.add('torus','#1e272e',sx,sz,.55,.95,Math.PI/2,{mat:'plain'});                      // wheels
+      b.add('cylinder','#dfe6e9',sx,sz,.55,1,0,{sx:.55,sy:.55,sz:.55,rz:Math.PI/2,mat:'metal'}); }
+    b.add('gem','#ffeaa7',-.72,-2.55,.85,.65); b.add('gem','#ffeaa7',.72,-2.55,.85,.65);  // headlights
+    b.add('box','#e84118',-.72,2.45,.9,1,0,{sx:.55,sy:.22,sz:.1,mat:'plain',solid:false});
+    b.add('box','#e84118',.72,2.45,.9,1,0,{sx:.55,sy:.22,sz:.1,mat:'plain',solid:false});
+    b.add('box','#2f3542',0,2.62,1.5,1,0,{sx:2.1,sy:.14,sz:.55,mat:'metal'});             // spoiler
+    b.add('cylinder','#95a5a6',.75,2.6,.32,1,0,{sx:.28,sy:.28,sz:.7,rx:Math.PI/2,mat:'metal'}); // exhaust
+    b.add('box','#57606f',-1.35,0,.28,1,0,{sx:.55,sy:.56,sz:1.4,mat:'metal'});            // side step up to roof
+    return b.done('metal body, glass cabin with seats + steering wheel, 4 wheels, lights, spoiler — hood and roof are standable');
   }
   if(kind==='parkour'){
-    const b=aiBuilder(23,0,4.6), cols=['#ff6b9d','#ffa502','#7bed9f','#70a1ff','#e056fd'];
-    for(let i=0;i<12;i++){ const side=Math.sin(i*1.15)*3.2, y=.7+i*.62;
-      b.add(i%3===2?'cylinder':'box',cols[i%5],side,-16+i*2.9,y,1.9);
-      if(i%3===1) b.add('gem','#00e5ff',side,-16+i*2.9,y+1.15,1);
-      if(i===4||i===8) b.add('bounce','#e056fd',side+2.6,-16+i*2.9,.3,1.5); }
-    b.add('portal','#aa44ff',0,19,8.6,1.8);
-    for(let i=0;i<6;i++) b.add('lava','#ff4400',i%2?6.5:-6.5,-12+i*6,.12,2.2);
-    return b.done('12 climbing platforms, gems, 2 bounce pads, lava below, portal at the top');
+    const b=aiBuilder(20,0,5), cols=['#ff6b9d','#ffa502','#7bed9f','#70a1ff','#e056fd'];
+    b.add('box','#2f3542',0,-14,.3,1,0,{sx:3.4,sy:.6,sz:3.4,mat:'concrete',role:'floor'}); // start pad
+    for(let i=0;i<12;i++){ const side=Math.sin(i*1.15)*3.4, top=.9+i*.55;
+      b.add('box',cols[i%5],side,-10.5+i*2.75,top-.45,1,0,{sx:2.3,sy:.9,sz:2.3,mat:'concrete',role:'floor'});
+      b.add('cylinder','#57606f',side,-10.5+i*2.75,(top-.9)/2,1,0,{sx:.7,sy:Math.max(.4,top-.9),sz:.7,mat:'metal'});
+      if(i%3===1) b.add('gem','#00e5ff',side,-10.5+i*2.75,top+.8,1);
+      if(i===4||i===8) b.add('bounce','#e056fd',side+2.9,-10.5+i*2.75,.3,1.6); }
+    b.add('box','#f6b93b',0,23.5,7.1,1,0,{sx:4,sy:.7,sz:4,mat:'concrete',role:'floor'});   // finish pad
+    b.add('portal','#aa44ff',0,23.5,8.9,1.8);
+    for(let i=0;i<7;i++) b.add('lava','#ff4400',i%2?7:-7,-10+i*5.2,.12,2.6);
+    return b.done('12 standable platforms climbing to a finish pad + portal, gems, 2 bounce pads, lava below');
   }
   if(kind==='castle'||kind==='tower'){
-    const b=aiBuilder(14,8.2), stone=main||'#bdc3c7';
-    if(kind==='tower'){ for(let i=0;i<7;i++) b.add('cylinder',stone,0,0,.9+i*1.55,2.6-i*.16);
-      for(let i=0;i<6;i++){ const a=i*1.05; b.add('box','#f39c12',Math.cos(a)*3.1,Math.sin(a)*3.1,1.2+i*1.55,1.5);
-        b.add('gem','#00e5ff',Math.cos(a)*3.1,Math.sin(a)*3.1,2.2+i*1.55,.9); }
-      b.add('cone','#e84118',0,0,12.4,2.2); b.add('portal','#aa44ff',0,-3.6,1.7,1.6);
-      return b.done('7 stacked levels, spiral gem platforms, cone roof + portal door'); }
-    for(const [sx,sz] of [[-4.5,-4.5],[4.5,-4.5],[-4.5,4.5],[4.5,4.5]]){
-      b.add('cylinder',stone,sx,sz,2.4,2.5); b.add('cone','#8e44ad',sx,sz,5.9,2.1);
-      b.add('gem','#ffeaa7',sx,sz,7.4,.9); }
-    for(let i=-3;i<=3;i++){ if(i!==0)b.add('box',stone,i*1.35,-4.5,1.6,1.5);
-      b.add('box',stone,i*1.35,4.5,1.6,1.5); b.add('box',stone,-4.5,i*1.35,1.6,1.5);
-      b.add('box',stone,4.5,i*1.35,1.6,1.5); }
-    b.add('portal','#aa44ff',0,-4.5,1.8,1.7); b.add('crystal','#74b9ff',0,0,3.4,1.6);
-    return b.done('4 towers with purple roofs, stone walls, portal gate + crystal heart');
+    const b=aiBuilder(14,9.5), stone=main||'#a4b0be';
+    if(kind==='tower'){
+      b.add('cylinder',stone,0,0,3.4,1,0,{sx:6,sy:4.25,sz:6,mat:'stone',role:'wall'});   // tower body
+      b.add('cylinder','#7f8c8d',0,0,7,1,0,{sx:6.8,sy:.5,sz:6.8,mat:'stone',role:'floor'}); // top deck
+      for(let i=0;i<10;i++){ const a=i/10*6.283;
+        b.add('box',stone,Math.cos(a)*3.15,Math.sin(a)*3.15,7.65,1,-a,{sx:1,sy:.85,sz:.45,mat:'stone'}); }
+      b.add('cone','#8e44ad',0,0,9.6,2.6,0,{mat:'roof',solid:false});
+      b.add('cylinder','#2f3542',0,0,11.6,1,0,{sx:.12,sy:1.6,sz:.12,mat:'metal',solid:false});
+      b.add('box','#e84118',.55,0,12.1,1,0,{sx:1.1,sy:.6,sz:.06,mat:'plain',solid:false}); // flag
+      for(let i=0;i<14;i++){ const a=i*.62;                                                 // spiral stairs outside
+        b.add('box','#b08968',Math.cos(a)*3.9,Math.sin(a)*3.9,.25+i*.5,1,-a,{sx:1.5,sy:.5,sz:1.1,mat:'planks',role:'stair'}); }
+      b.add('box','#6d4c2f',0,-2.85,1.15,1,0,{sx:1.3,sy:2.3,sz:.25,mat:'wood'});            // door
+      b.add('gem','#ffeaa7',0,-3.6,2.9,.8);
+      return b.done('stone tower, spiral stairs to a battlement deck, cone roof + flag');
+    }
+    // castle: curtain walls with walkable tops, gate, stairs up, 4 towers, keep
+    const W=6.2, wallTop=3.4;
+    const wallSeg=(side,fwd,sx,sz)=>b.add('box',stone,side,fwd,wallTop/2,1,0,{sx,sy:wallTop,sz,mat:'stone',role:'wall'});
+    wallSeg(-3.6,-W,5.2,1.3); wallSeg(3.6,-W,5.2,1.3);                    // front (gate gap centre)
+    b.add('box',stone,0,-W,3.05,1,0,{sx:2.2,sy:.7,sz:1.3,mat:'stone',role:'wall'}); // gate lintel
+    wallSeg(0,W,13.7,1.3); wallSeg(-W,0,1.3,11.1); wallSeg(W,0,1.3,11.1);
+    for(let i=-5;i<=5;i++){ if(i===0)continue;
+      b.add('box',stone,i*1.25,-W,wallTop+.35,1,0,{sx:.8,sy:.7,sz:.5,mat:'stone'});   // battlements
+      b.add('box',stone,i*1.25,W,wallTop+.35,1,0,{sx:.8,sy:.7,sz:.5,mat:'stone'}); }
+    for(const [tx,tz] of [[-W,-W],[W,-W],[-W,W],[W,W]]){
+      b.add('cylinder',stone,tx,tz,2.9,1,0,{sx:4.4,sy:3.6,sz:4.4,mat:'stone',role:'wall'});
+      b.add('cylinder','#7f8c8d',tx,tz,6,1,0,{sx:5,sy:.45,sz:5,mat:'stone',role:'floor'});
+      b.add('cone','#8e44ad',tx,tz,7.9,2,0,{mat:'roof',solid:false});
+      b.add('gem','#ffeaa7',tx,tz,9.5,.8); }
+    for(let i=0;i<8;i++)  // stairs inside front-left up to wall walk
+      b.add('box','#b08968',-4.9,-4.6+i*.62,.22+i*.42,1,0,{sx:1.4,sy:.44,sz:.66,mat:'planks',role:'stair'});
+    // keep in the courtyard: stone hall, door, roof terrace
+    b.add('box',stone,1.8,2.6,2,1,0,{sx:5.4,sy:4,sz:4.4,mat:'stone',role:'wall'});
+    b.add('box','#6d4c2f',1.8,.32,1.15,1,0,{sx:1.3,sy:2.3,sz:.25,mat:'wood'});
+    b.add('box','#7f8c8d',1.8,2.6,4.2,1,0,{sx:6,sy:.4,sz:5,mat:'stone',role:'floor'});
+    b.add('crystal','#74b9ff',1.8,2.6,5.2,1.3);
+    b.add('box','#c0392b',-2.6,1.8,.55,1,0,{sx:2.6,sy:1.1,sz:1.4,mat:'wood'});   // courtyard table
+    b.add('gem','#ffeaa7',-1.4,-4.9,2.6,.7); b.add('gem','#ffeaa7',1.4,-4.9,2.6,.7); // gate torches
+    b.add('portal','#aa44ff',0,-8.6,1.8,1.6);
+    return b.done('stone walls you can walk on top of, gate, stairs to the battlements, 4 roofed towers, keep with roof terrace');
   }
   if(kind==='bridge'){
     const b=aiBuilder(16,0,3.6);
@@ -944,14 +1149,53 @@ function isAiCommand(raw){
      && (aiShape(t)||AI_STRUCTURES.some(([re])=>re.test(t))||/\b(world|sky|ground|bigger|smaller|faster|slower|jump|everything|all|that|it|more|again|night|day)\b/.test(t)))
     return true;
   if(/\b(bigger|smaller|more|again)\b/.test(t)&&t.trim().split(/\s+/).length<=4) return true;
+  if(/👍|👎|too small|too big|more detail|less detail|what have you learned|forget your memory/.test(t)) return true;
   return false;
 }
-function aiCommand(raw, source='typed'){
+async function aiCommand(raw, source='typed', opts={}){
   const p=(raw||'').trim(); if(!p) return '';
+  // Quest friend: host PC runs the AI (Ollama + learning live there), build
+  // lands in front of the FRIEND, reply broadcasts back. Style syncs too.
+  if(remoteMode==='guest' && hostConn && hostConn.open && !opts.fromHost){
+    hostConn.send({t:'ai',text:p,x:rig.position.x,z:rig.position.z,yaw,name:myName});
+    aiStatus('🧠 Host AI is designing that for you…');
+    return 'sent to host AI';
+  }
   let t=p.toLowerCase().replace(/^(ai|🤖)[,:]?\s+/,'')
     .replace(/^(please|can you|could you|will you|hey)\s+/,'').trim();
   $('prompt').value=p;
   const reply=(text)=>{ aiReply(text); return text; };
+  // --- learning: ratings + corrections (instant, no snapshot) ---
+  if(/^(👍|\+1|good job|love it|perfect|nice one?|great)$/.test(t)) return reply(rateLastBuild(true));
+  if(/^(👎|-1|bad|hate it|trash|awful|horrible)$/.test(t)) return reply(rateLastBuild(false));
+  if(/what have you learned|what do you (know|remember)|your memory/.test(t)) return reply(learnText());
+  if(/^(forget|reset)( (your|the))? (memory|learning|brain)/.test(t)){
+    learnState={prefs:{scale:1,detail:1,color:null},likes:{},dislikes:{},notes:[],builds:0,ratings:0};
+    learnSave(); return reply('🧠 Memory wiped — fresh brain.'); }
+  const learnFix=async(msg)=>{
+    learnSave();
+    if(lastBuildText && !opts.noRebuild){
+      reply(msg+' Rebuilding it your way…');
+      return aiCommand(lastBuildText,source,{...opts,noRebuild:true});
+    }
+    return reply(msg+' I will use that on the next build.');
+  };
+  if(/\b(too small|bigger builds|make (it|them|builds) bigger|scale up)\b/.test(t)){
+    learnState.prefs.scale=Math.min(1.8,learnState.prefs.scale*1.25);
+    learnState.notes.push('builds were too small'); return learnFix(`📏 Learned: builds ${learnState.prefs.scale.toFixed(2)}× bigger.`); }
+  if(/\b(too big|smaller builds|make (it|them|builds) smaller|scale down)\b/.test(t)){
+    learnState.prefs.scale=Math.max(.55,learnState.prefs.scale*.8);
+    learnState.notes.push('builds were too big'); return learnFix(`📏 Learned: builds ${learnState.prefs.scale.toFixed(2)}× size.`); }
+  if(/\b(more detail|more detailed|too plain|too boring|add detail)\b/.test(t)){
+    learnState.prefs.detail=Math.min(2,learnState.prefs.detail+1);
+    learnState.notes.push('wants more detail'); return learnFix(`✨ Learned: detail level ${learnState.prefs.detail}.`); }
+  if(/\b(less detail|too much detail|simpler|keep it simple)\b/.test(t)){
+    learnState.prefs.detail=Math.max(0,learnState.prefs.detail-1);
+    learnState.notes.push('wants simpler builds'); return learnFix(`✨ Learned: detail level ${learnState.prefs.detail}.`); }
+  const likeCol=t.match(/\bi (?:like|love|prefer) (red|orange|yellow|gold|green|blue|purple|pink|white|black|brown|cyan|teal|gray|grey|silver|lime|magenta)\b/);
+  if(likeCol){ learnState.prefs.color={name:likeCol[1],hex:AI_COLORS[likeCol[1]]};
+    learnState.notes.push('favourite colour '+likeCol[1]); learnSave();
+    return reply(`🎨 Learned: ${likeCol[1]} is your colour — future builds lean ${likeCol[1]} unless you say otherwise.`); }
   if(/^(help|what can you do|commands|options)\b/.test(t))
     return reply('Try: "build a red house", "spawn 5 enemies", "parkour course", "add 10 trees", "remove the trees", "make the boxes bigger", "paint trees blue", "make sky purple", "undo". Type it in chat or the prompt box!');
   if(/^undo\b/.test(t)){
@@ -966,6 +1210,24 @@ function aiCommand(raw, source='typed'){
     t=lastAiCommand;
   }
   aiSnapshot();
+  if(isCreativeBuild(t) && !opts.noOllama){
+    const online=await detectOllama();
+    if(online){
+      aiStatus(`🧠 ${ollama.model} is designing "${p.slice(0,50)}" (knows the world + your taste)…`);
+      try{
+        const plan=await planWithOllama(p);
+        const n=applyPlan(plan);
+        learnState.builds++; lastBuildKind='ai-design'; lastBuildText=p; lastAiCommand=t; learnSave();
+        aiStatus('');
+        return reply(`🧠 ${plan.say} (${n} parts, designed by ${ollama.model} on your PC — walk in, stand on it. 👍/👎 teaches me.)`);
+      }catch(err){
+        chatLine('🧠','Ollama plan failed ('+(err.message||err)+') — built-in architect taking over.');
+      }
+    } else if(!ollama.hintShown){
+      ollama.hintShown=true;
+      setTimeout(()=>chatLine('🧠',ollamaSetupText()),800);
+    }
+  }
   // clear everything
   if(/^(clear|wipe|empty|delete everything|remove everything)\b/.test(t)){
     const n=world.size; loadWorld([]); sendAction('clear'); lastAiBatch=[];
@@ -1043,8 +1305,8 @@ function aiCommand(raw, source='typed'){
   for(const [re,kind,label] of AI_STRUCTURES){
     if(kind==='mountain'&&themeWord) continue; // "candy mountain" = themed world below
     if(re.test(t)){
-      const built=aiStructure(kind,t,envCol);
-      if(built){ lastAiCommand=t;
+      const built=aiStructure(kind,t,envCol||learnState.prefs.color);
+      if(built){ lastAiCommand=t; lastBuildKind=kind; lastBuildText=p; learnState.builds++; learnSave();
         return reply(`Built a ${envCol?envCol.name+' ':''}${label} right in front of you (${built.count} pieces: ${built.detail}). Go check it out!`); }
     }
   }
@@ -1052,7 +1314,7 @@ function aiCommand(raw, source='typed'){
   const themeEarly=Object.keys(THEMES).find(k=>t.includes(k));
   if(themeEarly && !/\b(add|spawn|put|place|more|summon)\b/.test(t)){
     const objs=buildWorld(p); loadWorld(objs); sendAction('load',{objects:objs});
-    lastAiBatch=objs.map(o=>o.id); lastAiCommand=t;
+    lastAiBatch=objs.map(o=>o.id); lastAiCommand=t; lastBuildKind='world'; lastBuildText=p; learnState.builds++; learnSave();
     const gems=objs.filter(o=>o.shape==='gem').length,
       bounce=objs.filter(o=>o.shape==='bounce').length,
       lava=objs.filter(o=>o.shape==='lava').length;
@@ -1064,13 +1326,13 @@ function aiCommand(raw, source='typed'){
   if(sh&&wantsAdd){
     const n=aiCount(t, sh.shape==='enemy'?3:5);
     const text=aiAddShapes(t,sh,n,envCol,aiScale(t));
-    lastAiCommand=t; return reply(text);
+    lastAiCommand=t; lastBuildKind=sh.shape; lastBuildText=p; learnState.builds++; learnSave(); return reply(text);
   }
   // whole new themed world
   const theme=Object.keys(THEMES).find(k=>t.includes(k));
   if(theme||/\b(world|island|landscape|map)\b/.test(t)){
     const objs=buildWorld(p); loadWorld(objs); sendAction('load',{objects:objs});
-    lastAiBatch=objs.map(o=>o.id); lastAiCommand=t;
+    lastAiBatch=objs.map(o=>o.id); lastAiCommand=t; lastBuildKind='world'; lastBuildText=p; learnState.builds++; learnSave();
     const gems=objs.filter(o=>o.shape==='gem').length,
       bounce=objs.filter(o=>o.shape==='bounce').length,
       lava=objs.filter(o=>o.shape==='lava').length;
@@ -1089,11 +1351,204 @@ function applyEnv(env, broadcast){
   if(broadcast) sendAction('env',env);
 }
 window.__vibeAI={command:aiCommand,isCommand:isAiCommand,
+  teleport:(x,y,z,yy)=>{ rig.position.set(x,y,z); if(yy!=null)yaw=yy; vy=0; },
+  step:(dt,n=1)=>{ for(let i=0;i<n;i++) stepPhysics(dt,i*dt); 
+    return {x:+rig.position.x.toFixed(2),y:+rig.position.y.toFixed(2),z:+rig.position.z.toFixed(2),grounded}; },
+  setKeys:(k)=>{ for(const key of Object.keys(keys)) keys[key]=false; Object.assign(keys,k); },
+  groundAt:(x,z,feet=99)=>supportAt(x,z,feet).h,
+  objects:()=>[...world.values()].map(w=>w.data),
+  learn:()=>learnSummary(), learnText, rate:rateLastBuild,
+  ollama:()=>({status:ollama.status,model:ollama.model,models:ollama.models}),
+  detectOllama, setOllamaMock:(fn)=>{ ollama.mock=fn; ollama.status='unknown'; },
+  validatePlan, applyPlan,
   state:()=>({objects:world.size,
     byShape:Object.fromEntries([...world.values()].reduce((m,w)=>
       m.set(w.data.shape,(m.get(w.data.shape)||0)+1),new Map())),
     pos:{x:+rig.position.x.toFixed(1),z:+rig.position.z.toFixed(1)},yaw,
     lastBatch:lastAiBatch.length})};
+
+
+// ---------- LEARNING: remembers David's taste, gets better over time ----------
+// Stored on the host PC (localStorage). Ratings/corrections change scale,
+// detail and favourite colour for future builds; style syncs to the friend.
+const LEARN_KEY='vibe-learn-v1';
+let learnState={prefs:{scale:1,detail:1,color:null},likes:{},dislikes:{},notes:[],builds:0,ratings:0};
+try{ const saved=JSON.parse(localStorage.getItem(LEARN_KEY)||'null');
+  if(saved&&saved.prefs) learnState={...learnState,...saved,prefs:{...learnState.prefs,...saved.prefs}}; }catch{}
+let lastBuildKind=null, lastBuildText='';
+function learnSave(){ try{localStorage.setItem(LEARN_KEY,JSON.stringify(learnState));}catch{}
+  renderLearnPanel();
+  if(remoteMode==='host') broadcastGuests({t:'learn',learn:learnSummary()}); }
+function learnSummary(){ return {prefs:learnState.prefs,likes:learnState.likes,
+  notes:learnState.notes.slice(-6),builds:learnState.builds,ratings:learnState.ratings}; }
+function learnText(){
+  const p=learnState.prefs, liked=Object.entries(learnState.likes).sort((a,b)=>b[1]-a[1]).slice(0,3)
+    .map(([k,n])=>`${k}×${n}`).join(', ');
+  return `🧠 Learned so far (${learnState.builds} builds, ${learnState.ratings} ratings): `+
+    `build size ${p.scale.toFixed(2)}×, detail level ${p.detail}`+
+    (p.color?`, favourite colour ${p.color.name}`:'')+(liked?`, you liked: ${liked}`:'')+
+    (learnState.notes.length?`. Notes: ${learnState.notes.slice(-3).join('; ')}`:'')+
+    `. Correct me anytime: "too small", "more detail", 👍/👎 after a build.`;
+}
+function rateLastBuild(good){
+  learnState.ratings++;
+  const kind=lastBuildKind||'build';
+  if(good){ learnState.likes[kind]=(learnState.likes[kind]||0)+1;
+    learnState.notes.push(`liked the ${kind}`); }
+  else { learnState.dislikes[kind]=(learnState.dislikes[kind]||0)+1;
+    learnState.prefs.detail=Math.min(2,learnState.prefs.detail+1);
+    learnState.notes.push(`disliked the ${kind} — add more detail next time`); }
+  learnState.notes=learnState.notes.slice(-24); learnSave();
+  return good?`👍 Noted — more ${kind} builds like that. ${learnText()}`
+             :`👎 Noted — I'll add more detail and change it up. Tell me "too small / too big / more detail" and I'll rebuild it.`;
+}
+
+// ---------- REAL AI ARCHITECT via local Ollama on David's PC ----------
+// No API keys anywhere: Ollama runs on David's own PC (localhost:11434).
+// The model gets the game rules + world state + learned taste and must
+// return a structured JSON build plan; we validate/clamp every part, then
+// place it standable in front of the player. No Ollama -> the improved
+// procedural architect above builds instead, and we say how to set it up.
+const ollama={status:'unknown',models:[],model:'',checkedAt:0,mock:null,hintShown:false,
+  base:(typeof localStorage!=='undefined'&&localStorage.getItem('vibe-ollama-base'))||'http://localhost:11434'};
+try{ ollama.model=localStorage.getItem('vibe-ollama-model')||''; }catch{}
+async function fetchTimeout(url,opts={},ms=3000){
+  const ctl=new AbortController(); const id=setTimeout(()=>ctl.abort(),ms);
+  try{ return await fetch(url,{...opts,signal:ctl.signal}); } finally{ clearTimeout(id); }
+}
+async function detectOllama(force=false){
+  if(ollama.mock){ ollama.status='online'; ollama.models=['mock-model']; ollama.model=ollama.model||'mock-model';
+    renderLearnPanel(); return true; }
+  if(!force && Date.now()-ollama.checkedAt<60000 && ollama.status!=='unknown')
+    return ollama.status==='online';
+  ollama.checkedAt=Date.now();
+  try{
+    const r=await fetchTimeout(ollama.base+'/api/tags',{},2500);
+    if(!r.ok) throw new Error('http '+r.status);
+    const j=await r.json();
+    ollama.models=(j.models||[]).map(m=>m.name).filter(Boolean);
+    if(!ollama.models.includes(ollama.model))
+      ollama.model=ollama.models.find(n=>/qwen|llama|mistral|gemma/i.test(n))||ollama.models[0]||'';
+    ollama.status=ollama.models.length?'online':'no-model';
+  }catch{ ollama.status='offline'; ollama.models=[]; }
+  renderLearnPanel();
+  return ollama.status==='online';
+}
+function ollamaSetupText(){
+  return '🧠 Real-AI setup (one time, free, on David\'s PC): install Ollama from ollama.com, '+
+    'then in a terminal run:  ollama pull qwen2.5:7b   — leave Ollama running, reopen the game, '+
+    'and the 🧠 AI brain button will show it online. Until then I build with my built-in architect.';
+}
+function worldSummary(){
+  const by={}; for(const w of world.values()) by[w.data.shape]=(by[w.data.shape]||0)+1;
+  const o=aiOrigin||{x:rig.position.x,z:rig.position.z,yaw};
+  return {objects:world.size,byShape:by,
+    player:{x:+o.x.toFixed(1),z:+o.z.toFixed(1),facingYaw:+o.yaw.toFixed(2)},
+    players:latestPlayers.map(p=>p.name),learned:learnSummary()};
+}
+const PLAN_SHAPES=['box','sphere','cone','cylinder','torus','crystal','tree','ramp','wedge','bounce','lava','gem','portal','enemy'];
+const PLAN_MATS=['wood','planks','stone','brick','roof','metal','leaf','glass','plaster','concrete','sand','plain'];
+function validatePlan(plan){
+  if(!plan||!Array.isArray(plan.parts)||!plan.parts.length) return null;
+  const parts=[];
+  for(const q of plan.parts.slice(0,140)){
+    if(!q||typeof q!=='object') continue;
+    const shape=PLAN_SHAPES.includes(q.shape)?q.shape:'box';
+    const num=(v,d,lo,hi)=>{ const n=+v; return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):d; };
+    parts.push({shape,
+      color:/^#[0-9a-f]{6}$/i.test(q.color||'')?q.color:'#f2d8a7',
+      mat:PLAN_MATS.includes(q.mat)?q.mat:'plain',
+      x:num(q.x,0,-22,22), y:num(q.y,.5,-2,26), z:num(q.z,0,-22,22),
+      sx:num(q.sx,1,.08,16), sy:num(q.sy,1,.08,16), sz:num(q.sz,1,.08,16),
+      ry:num(q.ry,0,-3.2,3.2), rx:num(q.rx,0,-1.6,1.6),
+      solid:q.solid!==false && q.mat!=='glass', role:String(q.role||'part').slice(0,24)});
+  }
+  return parts.length?{parts,say:String(plan.say||'Built it!').slice(0,220),
+    dist:Math.min(26,Math.max(6,+plan.dist||11))}:null;
+}
+function applyPlan(plan){
+  const {cx,cz,f,r,oy}=aiFront(plan.dist), ids=[];
+  for(const q of plan.parts){
+    const o=place(q.shape,q.color,cx+r.x*q.x+f.x*q.z,q.y,cz+r.z*q.x+f.z*q.z,1,oy+q.ry,'structure',
+      {sx:q.sx,sy:q.sy,sz:q.sz,rx:q.rx,mat:q.mat,solid:q.solid,role:q.role});
+    ids.push(o.id);
+  }
+  lastAiBatch=ids; return ids.length;
+}
+async function planWithOllama(text){
+  const sys=`You are the AI architect inside "Vibe Game Maker", a 3D sandbox game.
+You design ONE build as JSON parts. The player must be able to WALK INTO and STAND ON it.
+Game rules you must obey:
+- Units are metres. Player is 1.7m tall, jumps ~1.1m, steps up 0.6m. Doorways >=1.1m wide, >=2.2m tall.
+- Local coords: x=right, z=away from player (front of build at negative z), y=UP, y is the CENTRE of each part.
+- Every floor/roof/platform top must be reachable by stairs/ramps with steps <=0.55m rise, or be <=0.6m above ground.
+- Walls: box parts, thickness 0.25-0.4. Floors: flat box slabs. Roofs: box slabs with rx tilt or wedge parts.
+- sx,sy,sz are FULL sizes in metres. Shapes: ${PLAN_SHAPES.join(', ')}. Materials: ${PLAN_MATS.join(', ')}.
+- glass parts are see-through windows (solid:false). Decorations solid:false. Everything else solid:true.
+- 25-110 parts. Detailed and furnished beats big and empty: floors, walls, door, windows, roof, interior furniture, stairs, path, trees/lamps.
+- Respect the learned taste in the user message (size scale, detail, favourite colour).
+Reply ONLY with JSON: {"say":"one sentence naming what you built and its best features","dist":11,"parts":[{"shape":"box","color":"#f2d8a7","mat":"plaster","x":0,"y":1.6,"z":3.5,"sx":9,"sy":3.2,"sz":0.3,"ry":0,"rx":0,"solid":true,"role":"back wall"}]}`;
+  const user=`Request: "${text}"\nWorld state: ${JSON.stringify(worldSummary())}\nDesign the build now. JSON only.`;
+  let content='';
+  if(ollama.mock){ content=await ollama.mock(sys,user,text); }
+  else{
+    const r=await fetchTimeout(ollama.base+'/api/chat',{method:'POST',
+      headers:{'content-type':'application/json'},
+      body:JSON.stringify({model:ollama.model,stream:false,format:'json',
+        options:{temperature:.45,num_predict:4096},
+        messages:[{role:'system',content:sys},{role:'user',content:user}]})},120000);
+    if(!r.ok) throw new Error('ollama http '+r.status);
+    const j=await r.json();
+    content=(j.message&&j.message.content)||j.response||'';
+  }
+  const m=String(content).match(/\{[\s\S]*\}/);
+  if(!m) throw new Error('no JSON in model reply');
+  const plan=validatePlan(JSON.parse(m[0]));
+  if(!plan) throw new Error('empty/invalid plan');
+  return plan;
+}
+// Creative build? (structure / themed world / unknown thing) -> real AI first.
+function isCreativeBuild(t){
+  if(/\b(remove|delete|paint|recolor|undo|clear|move|bring|bigger|smaller|faster|slower|jump|sky|ground|night|day|help)\b/.test(t)
+     && !/\b(build|create|make|design)\b/.test(t)) return false;
+  return /\b(build|create|make|design|spawn|add|put|place|give me)\b/.test(t)
+    || AI_STRUCTURES.some(([re])=>re.test(t))
+    || Object.keys(THEMES).some(k=>t.includes(k))
+    || /\b(world|island|house|castle|city|base|fort|park|zoo|farm|school|shop|store|arena|dungeon|tower|bridge)\b/.test(t);
+}
+
+// ---------- 🧠 AI brain panel ----------
+function renderLearnPanel(){
+  const el=$('aibraininfo'); if(!el) return;
+  const st=ollama.status==='online'?`🟢 Ollama online — model <b>${ollama.model}</b> (real AI architect)`
+    :ollama.status==='no-model'?'🟡 Ollama running but no model pulled yet'
+    :ollama.status==='offline'?'⚪ Ollama offline — built-in architect building'
+    :'⏳ checking Ollama…';
+  el.innerHTML=st+'<br>'+learnText().replace(/</g,'&lt;')+
+    (ollama.status!=='online'?'<br><span class="small">'+ollamaSetupText().replace(/</g,'&lt;')+'</span>':'');
+  const sel=$('ollamamodel');
+  if(sel){ const cur=sel.value;
+    sel.innerHTML=ollama.models.map(m=>`<option ${m===ollama.model?'selected':''}>${m}</option>`).join('')
+      ||'<option value="">(no models found)</option>';
+    if(cur&&ollama.models.includes(cur)) sel.value=cur; }
+}
+function wireAiPanel(){
+  if(!$('aibrainbtn')) return;
+  $('aibrainbtn').onclick=()=>{ const p=$('aibrain');
+    p.style.display=p.style.display==='none'?'block':'none';
+    detectOllama(true); renderLearnPanel(); };
+  $('ollamamodel').onchange=e=>{ ollama.model=e.target.value;
+    try{localStorage.setItem('vibe-ollama-model',ollama.model);}catch{} renderLearnPanel(); };
+  $('ollamatest').onclick=async()=>{ $('aibraininfo').textContent='⏳ checking Ollama on this PC…';
+    await detectOllama(true);
+    chatLine('🧠', ollama.status==='online'?`Ollama online, model ${ollama.model} — ask me to build anything!`
+      :ollamaSetupText()); };
+  $('rateup').onclick=()=>aiReply(rateLastBuild(true));
+  $('ratedown').onclick=()=>aiReply(rateLastBuild(false));
+  $('learnreset').onclick=()=>{ learnState={prefs:{scale:1,detail:1,color:null},likes:{},dislikes:{},notes:[],builds:0,ratings:0};
+    learnSave(); aiReply('🧠 Memory wiped — fresh brain. Teach me again with 👍/👎 and corrections.'); };
+  detectOllama(); renderLearnPanel();
+}
 
 // speech recognition (Chrome/Quest Browser where supported; typed fallback otherwise)
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1176,6 +1631,59 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyT'){ listening?stopListening():startListening(); }
 });
 
+
+// ---------- COLLISION: stand on floors/roofs/stairs, walls block, steps step-up ----------
+// Every solid object is an AABB (rotated footprints approximated by expanded
+// half-extents; pitched slabs/wedges get a raised top). Player = feet point
+// rig.y, radius .34, height 1.7. This is what makes AI builds walkable.
+const SHAPE_HALF={box:[.5,.5,.5],sphere:[.6,.6,.6],cone:[.6,.7,.6],cylinder:[.45,.8,.45],
+  torus:[.82,.82,.22],crystal:[.65,.65,.65],tree:[.34,1.2,.34],ramp:[.7,.09,1.1],
+  bounce:[.9,.15,.9],lava:[.9,.09,.9],gem:[.35,.35,.35],enemy:[.68,.68,.68],
+  portal:[1.26,1.26,.16],wedge:[.5,.5,.5]};
+const NON_SOLID=new Set(['gem','portal','lava','enemy']);
+function objBox(o){
+  const s=o.s||1, base=SHAPE_HALF[o.shape]||SHAPE_HALF.box;
+  let hx=base[0]*s*(o.sx||1), hy=base[1]*s*(o.sy||1), hz=base[2]*s*(o.sz||1);
+  let cy=o.y;
+  if(o.shape==='wedge'){ cy=o.y+hy; } // wedge geo sits 0..1 in y before scale
+  const rx=o.rx||((SHAPES[o.shape]||{}).tilt||0), rz=o.rz||0;
+  if(rx){ const c=Math.abs(Math.cos(rx)),sn=Math.abs(Math.sin(rx));
+    const ny=hy*c+hz*sn, nz=hy*sn+hz*c; hy=ny; hz=nz; }
+  if(rz){ const c=Math.abs(Math.cos(rz)),sn=Math.abs(Math.sin(rz));
+    const nx=hx*c+hy*sn, ny=hx*sn+hy*c; hx=nx; hy=ny; }
+  const ry=o.ry||0;
+  if(ry){ const c=Math.abs(Math.cos(ry)),sn=Math.abs(Math.sin(ry));
+    const nx=hx*c+hz*sn, nz=hx*sn+hz*c; hx=nx; hz=nz; }
+  return {hx,hy,hz,top:cy+hy,bottom:cy-hy};
+}
+function isSolid(o){ return o.solid!==false && !NON_SOLID.has(o.shape) && o.mat!=='glass'; }
+// Highest standable surface under (x,z) that the feet can reach (step-up .62).
+function supportAt(x,z,feetY){
+  let best={h:0,obj:null};
+  for(const {data:o} of world.values()){
+    if(!isSolid(o)) continue;
+    const b=objBox(o);
+    if(Math.abs(x-o.x)>b.hx+.30 || Math.abs(z-o.z)>b.hz+.30) continue;
+    if(b.top>feetY+.62) continue;            // too high to step onto from here
+    if(b.top>best.h) best={h:b.top,obj:o};
+  }
+  return best;
+}
+function resolveWalls(){
+  const feet=rig.position.y, head=feet+1.7, R=.34;
+  for(const {data:o} of world.values()){
+    if(!isSolid(o)) continue;
+    const b=objBox(o);
+    if(b.top<=feet+.62) continue;             // steppable: supportAt handles it
+    if(b.bottom>=feet+1.25) continue;         // overhead slab: duck under, never shove
+    const dx=rig.position.x-o.x, dz=rig.position.z-o.z;
+    const px=b.hx+R-Math.abs(dx), pz=b.hz+R-Math.abs(dz);
+    if(px<=0||pz<=0) continue;
+    if(px<pz) rig.position.x=o.x+Math.sign(dx||1)*(b.hx+R);
+    else rig.position.z=o.z+Math.sign(dz||1)*(b.hz+R);
+  }
+}
+
 // ---------- movement (PC keys/drag, touch joystick-less drag, VR thumbstick) ----------
 const keys={}; let yaw=0, pitch=0, vy=0, grounded=true;
 addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT')return; keys[e.code]=true;
@@ -1241,6 +1749,69 @@ for(let i=0;i<2;i++){
   });
 }
 
+
+// One physics tick: move, collide with walls, gravity, land/stand on tops,
+// step up stairs, bounce/lava/gem/portal, enemy chase. Exposed for tests.
+function stepPhysics(dt,t=0){
+  const speed=(keys.ShiftLeft?11:6)*playerSpeedMul;
+  const f=(keys.KeyW?1:0)-(keys.KeyS?1:0), st=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+  if(renderer.xr.isPresenting){
+    const session=renderer.xr.getSession();
+    for(const src of session.inputSources){
+      const ax=src.gamepad&&src.gamepad.axes;
+      if(ax&&ax.length>=4&&(Math.abs(ax[2])>.15||Math.abs(ax[3])>.15)){
+        const head=new THREE.Vector3(); camera.getWorldDirection(head); head.y=0; head.normalize();
+        const right=new THREE.Vector3(-head.z,0,head.x);
+        rig.position.addScaledVector(head,-ax[3]*speed*dt).addScaledVector(right,ax[2]*speed*dt);
+      }
+    }
+  }else{
+    rig.position.x+=(Math.sin(yaw)*-f+Math.cos(yaw)*st)*speed*dt;
+    rig.position.z+=(Math.cos(yaw)*-f-Math.sin(yaw)*st)*speed*dt;
+    camera.rotation.set(pitch,yaw,0,'YXZ');
+  }
+  const rr=Math.hypot(rig.position.x,rig.position.z);
+  if(rr>43){ rig.position.x*=43/rr; rig.position.z*=43/rr; }
+  resolveWalls();
+  // gravity + standing on object tops
+  const wasGrounded=grounded;
+  vy-=16*dt; rig.position.y+=vy*dt;
+  const sup=supportAt(rig.position.x,rig.position.z,Math.max(rig.position.y,wasGrounded?rig.position.y-vy*dt:rig.position.y));
+  if(vy<=0 && rig.position.y<=sup.h+.02){
+    // bounce pads launch instead of landing
+    if(sup.obj&&sup.obj.shape==='bounce'&&wasGrounded===false||sup.obj&&sup.obj.shape==='bounce'&&vy<-2){
+      vy=11; grounded=false; rig.position.y=sup.h+.05;
+    } else { rig.position.y=sup.h; vy=0; grounded=true; }
+  } else if(wasGrounded && vy<=0 && sup.h>=rig.position.y-.7){
+    rig.position.y=sup.h; vy=0; grounded=true; // walked down a step / slope
+  } else grounded=false;
+  if(rig.position.y<0){ rig.position.y=0; vy=0; grounded=true; }
+  // pickups / hazards (feet-based)
+  for(const {data,mesh} of [...world.values()]){
+    if((SHAPES[data.shape]||{}).spin){ mesh.rotation.y+=dt*1.8; mesh.position.y=data.y+Math.sin(t*2+data.x)*.12; }
+    const d=Math.hypot(rig.position.x-data.x, rig.position.z-data.z);
+    const feetNear=Math.abs(rig.position.y-data.y)<1.6;
+    if(d<1.1*(data.s||1) && feetNear){
+      if(data.shape==='bounce'&&vy<=0&&rig.position.y<data.y+.6){ vy=11; grounded=false; }
+      if(data.shape==='lava'&&rig.position.y<.5){ rig.position.set(0,0,20); vy=0; chatLine('🌋','Lava! Back to start'); }
+      if(data.shape==='gem'){ removeObject(data.id); sendAction('remove',{id:data.id});
+        gemsCollected++; $('gems').textContent='💎 '+gemsCollected; }
+      if(data.shape==='portal'){ rig.position.set(0,0,20); vy=0; chatLine('🌀','Portal! You made it 🎉'); }
+    }
+  }
+  // enemies chase the player (spawn synced; chase is local + lively)
+  for(const {data,mesh} of world.values()){
+    if(data.shape!=='enemy') continue;
+    const dx=rig.position.x-data.x, dz=rig.position.z-data.z, d=Math.hypot(dx,dz);
+    if(d>1.25){ data.x+=dx/d*2.3*dt; data.z+=dz/d*2.3*dt; }
+    mesh.position.set(data.x,.8*(data.s||1)+Math.abs(Math.sin(t*6+data.x))*.22,data.z);
+    mesh.rotation.y+=dt*3;
+    if(d<1.25 && performance.now()-enemyBumpAt>1600){ enemyBumpAt=performance.now();
+      rig.position.x+=dx/(d||1)*2.4; rig.position.z+=dz/(d||1)*2.4; vy=4.5; grounded=false;
+      chatLine('👾','Enemy bumped you! Say "remove enemies" if they are too much'); }
+  }
+}
+
 loadWorld(template('candy')); // pretty backdrop before joining
 // ---------- join ----------
 function realJoin(name, code){
@@ -1266,53 +1837,7 @@ if(location.protocol==='file:') $('joinnote').textContent='⚠️ Opened as a fi
 const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),.05), t=clock.elapsedTime;
-  // move
-  const speed=(keys.ShiftLeft?11:6)*playerSpeedMul;
-  const f=(keys.KeyW?1:0)-(keys.KeyS?1:0), s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
-  let mx=0,mz=0;
-  if(renderer.xr.isPresenting){
-    const session=renderer.xr.getSession();
-    for(const src of session.inputSources){
-      const ax=src.gamepad&&src.gamepad.axes;
-      if(ax&&ax.length>=4&&(Math.abs(ax[2])>.15||Math.abs(ax[3])>.15)){
-        const head=new THREE.Vector3(); camera.getWorldDirection(head); head.y=0; head.normalize();
-        const right=new THREE.Vector3(-head.z,0,head.x);
-        rig.position.addScaledVector(head,-ax[3]*speed*dt).addScaledVector(right,ax[2]*speed*dt);
-      }
-    }
-  }else{
-    mx=(Math.sin(yaw)*-f+Math.cos(yaw)*s)*speed*dt;
-    mz=(Math.cos(yaw)*-f-Math.sin(yaw)*s)*speed*dt;
-    rig.position.x+=mx; rig.position.z+=mz;
-    camera.rotation.set(pitch,yaw,0,'YXZ');
-  }
-  const rr=Math.hypot(rig.position.x,rig.position.z);
-  if(rr>43){ rig.position.x*=43/rr; rig.position.z*=43/rr; }
-  // gravity / bounce pads / lava / gems
-  vy-=16*dt; rig.position.y+=vy*dt;
-  if(rig.position.y<=0){ rig.position.y=0; vy=0; grounded=true; }
-  for(const {data,mesh} of world.values()){
-    if((SHAPES[data.shape]||{}).spin){ mesh.rotation.y+=dt*1.8; mesh.position.y=data.y+Math.sin(t*2+data.x)*.12; }
-    const d=Math.hypot(rig.position.x-data.x, rig.position.z-data.z);
-    if(d<1.1*data.s && rig.position.y<data.y+1){
-      if(data.shape==='bounce'&&vy<=0){ vy=11; grounded=false; }
-      if(data.shape==='lava'){ rig.position.set(0,0,20); vy=0; chatLine('🌋','Lava! Back to start'); }
-      if(data.shape==='gem'){ removeObject(data.id); sendAction('remove',{id:data.id});
-        gemsCollected++; $('gems').textContent='💎 '+gemsCollected; }
-      if(data.shape==='portal'){ rig.position.set(0,0,20); chatLine('🌀','Portal! You made it 🎉'); }
-    }
-  }
-  // enemies chase the player (spawn synced; chase is local + lively)
-  for(const {data,mesh} of world.values()){
-    if(data.shape!=='enemy') continue;
-    const dx=rig.position.x-data.x, dz=rig.position.z-data.z, d=Math.hypot(dx,dz);
-    if(d>1.25){ data.x+=dx/d*2.3*dt; data.z+=dz/d*2.3*dt; }
-    mesh.position.set(data.x,.8*(data.s||1)+Math.abs(Math.sin(t*6+data.x))*.22,data.z);
-    mesh.rotation.y+=dt*3;
-    if(d<1.25 && performance.now()-enemyBumpAt>1600){ enemyBumpAt=performance.now();
-      rig.position.x+=dx/(d||1)*2.4; rig.position.z+=dz/(d||1)*2.4; vy=4.5; grounded=false;
-      chatLine('👾','Enemy bumped you! Say "remove enemies" if they are too much'); }
-  }
+  stepPhysics(dt,t);
   updateVoiceVolumes();
   if(aiBubble.sp.visible && performance.now()>aiBubble.until) aiBubble.sp.visible=false;
   if(renderer.xr.isPresenting){

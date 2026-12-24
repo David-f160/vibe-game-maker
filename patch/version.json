@@ -1,1 +1,1 @@
-{"version": "1.5.0", "notes": "AI understands commands: house/car/parkour/enemies/remove/recolor/resize, exact replies, chat box works"}
+{"version": "1.6.0", "notes": "Real AI architect (Ollama on your PC) + learning memory + walkable detailed builds: stand on floors/roofs/stairs, walls collide"}

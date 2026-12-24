@@ -33,7 +33,7 @@ button{cursor:pointer}button:hover{background:#2a3370}button.on{background:#ff9f
 </style></head><body>
 <div id="app"></div>
 <div id="join"><div class="card">
-<h1>🎮 Vibe Game Maker</h1><div id="joinver" style="display:inline-block;background:#1dd1a1;color:#111;font-weight:900;font-size:20px;padding:4px 16px;border-radius:999px;margin:4px 0">v1.5.0</div>
+<h1>🎮 Vibe Game Maker</h1><div id="joinver" style="display:inline-block;background:#1dd1a1;color:#111;font-weight:900;font-size:20px;padding:4px 16px;border-radius:999px;margin:4px 0">v1.6.0</div>
 <p>Make a game together. Prompt a world, place shapes, collect gems.<br>
 PC: WASD + drag mouse. Quest: tap <b>Enter VR</b>.</p>
 <input id="name" placeholder="Your name" maxlength="24">
@@ -43,7 +43,7 @@ PC: WASD + drag mouse. Quest: tap <b>Enter VR</b>.</p>
 <p class="small" id="joinnote"></p>
 </div></div>
 <div class="panel" id="top">
-<b>🎮 Vibe</b><span id="ver" style="background:#1dd1a1;color:#111;font-weight:900;font-size:17px;padding:3px 12px;border-radius:999px" title="Game version">v1.5.0</span>
+<b>🎮 Vibe</b><span id="ver" style="background:#1dd1a1;color:#111;font-weight:900;font-size:17px;padding:3px 12px;border-radius:999px" title="Game version">v1.6.0</span>
 <input id="prompt" placeholder='Tell AI: "build a red house" / "spawn 5 enemies" / "parkour course"'>
 <button id="make">✨ Make it</button>
 <select id="template"><option value="">Templates…</option><option>candy</option><option>space</option><option>lava</option><option>forest</option><option>ocean</option><option>castle</option></select>
@@ -51,9 +51,21 @@ PC: WASD + drag mouse. Quest: tap <b>Enter VR</b>.</p>
 <button id="voicebtn" title="Voice chat: your mic is only used after you tap this and allow permission">🎙️ Enable mic</button>
 <button id="aibtn" title="Talk to the AI builder: tap (or hold) and say a world, like 'candy mountain with bounce pads'. Mic is only used while listening, after you allow permission.">🤖 Talk to AI</button>
 <button id="aivoicebtn" title="AI spoken replies on/off">🔊 AI voice</button>
+<button id="aibrainbtn" title="Real AI architect (Ollama on David's PC) + what the AI has learned">🧠 AI brain</button>
 <button id="reportbtn" title="Tell Muse what doesn't work or your opinion — saved with a screenshot, Muse fixes it and the game live-patches">📝 Report / opinion</button>
 <button id="updatebtn" title="Check for a live patch from Muse now" style="display:none">🔄 Update</button>
 <div id="aistatus"></div>
+</div>
+<div class="panel" id="aibrain" style="display:none;top:118px;right:10px;width:min(360px,92vw);z-index:8;line-height:1.5;font-size:14px">
+<b>🧠 AI architect</b>
+<div id="aibraininfo" style="margin:6px 0">⏳ checking Ollama…</div>
+<label class="small">Model on David's PC<br><select id="ollamamodel" style="width:100%"></select></label>
+<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+<button id="ollamatest">🔌 Test Ollama</button>
+<button id="rateup" title="Teach the AI: last build was good">👍 Good build</button>
+<button id="ratedown" title="Teach the AI: last build was bad">👎 Bad build</button>
+<button id="learnreset">🧹 Reset memory</button></div>
+<p class="small">Rate builds 👍/👎 or say "too small", "more detail", "I like purple" — the AI remembers on this PC and builds more your way. Friend on Quest uses this same brain.</p>
 </div>
 <button id="vr">🥽 Enter VR</button>
 <div class="panel" id="hud">WASD move · Space jump · drag look<br>Click ground = place · right-click shape = delete<br><span id="status">offline</span> <span id="roominfo"></span> · <span id="gems">💎 0</span><div id="voiceroster"></div></div>
