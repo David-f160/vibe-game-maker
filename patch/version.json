@@ -1,1 +1,1 @@
-{"version": "1.7.0", "notes": "Graphics settings (Potato-Ultra, FPS, shadows, FOV, fog, particles, glow) + host-shared AI: only host needs API key, guests use host AI or own key/Ollama/free cloud"}
+{"version": "1.8.0", "notes": "Brain Fragment: a learning brain growing inside the game (seeded from project files/templates, learns taste/skills/prediction/curiosity/enemy tactics, sleep consolidation, export/import brain file) \u2014 no API key or local model needed"}

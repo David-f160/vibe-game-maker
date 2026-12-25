@@ -4,12 +4,12 @@ Make a game together: prompt a world, place shapes (not just blocks), collect ge
 David hosts on PC (.exe). Friend joins from Quest 1/2 — **APK app or Quest Browser** — **from anywhere (Arizona!) with a short room code. No IP address, no port forwarding.**
 Not AAA — a real, playable vibe-coding sandbox you two share live.
 
-## ▶️ David (PC) — v1.7.0 (real AI architect + learning + walkable builds)
+## ▶️ David (PC) — v1.8.0 (🧠 Brain Fragment: a learning brain growing inside the game)
 **Replace the old build:** close the game, **delete the old `Vibe Game Maker-win32-x64` folder**
 (in Downloads — yes, delete it, incl. its `vibe-live` folder; nothing important is in there),
-then unzip the new `Vibe-Game-Maker-PC-v1.7.0.zip` fresh. Do NOT extract over the old folder.
-(Or just keep playing — v1.7.0 also arrives as a live patch; close + reopen the exe after it lands.)
-Join card must show a big green **v1.7.0** badge. Host button now reacts instantly;
+then unzip the new `Vibe-Game-Maker-PC-v1.8.0.zip` fresh. Do NOT extract over the old folder.
+(Or just keep playing — v1.8.0 also arrives as a live patch; close + reopen the exe after it lands.)
+Join card must show a big green **v1.8.0** badge. Host button now reacts instantly;
 status line shows room code + signaling state (connecting/online/failed — solo/LAN works regardless).
 1. Unzip anywhere.
 2. Open the folder, double-click **`Vibe Game Maker.exe`**.
@@ -74,6 +74,40 @@ block you, doors are real gaps — walk into the house, climb the stairs to the 
 stand on the car roof or the castle wall. Textured materials (wood planks, stone,
 roof shingles, glass) + shadows.
 
+## 🧠 Brain Fragment (v1.8.0) — a brain growing inside the game, no API key
+David's idea, built: a small **learning brain fragment** (`brain-fragment.js`, one
+portable file — see `BRAIN-FRAGMENT.md` to copy it into other projects) lives in
+the game code. It was **seeded from this project's files/templates** (README,
+themes, structures, standable-build rules) as memory parts, then **grows from
+play**: every build, 👍/👎, correction ("too small", "I like purple"),
+hand-placed shape, deletion, gem, and enemy encounter teaches it.
+
+What it does with that:
+- **Builds your way:** size/detail/colour per build kind, liked shapes appear as
+  extras, flopped kinds get avoided/changed. Replies say why ("you liked houses
+  before, leaning purple, size 1.25×").
+- **Chooses + suggests:** say `surprise me` (brain picks, curiosity included —
+  young brains explore, experienced brains exploit), `suggest`, or `predict`
+  (it guesses your next ask and keeps score of its own predictions).
+- **Skills + personality:** building/exploring/combat/curiosity/social levels,
+  traits like cozy/bold/colorful, visible in the 🧠 panel with taste bars,
+  memories, confidence and enemy-adaptation state.
+- **Enemies adapt:** escapes teach them to flank, jump-dodges teach them to
+  predict landings, speed rises slowly (fair-capped at 1.45×).
+- **Sleep:** `brain sleep` (or 😴 button) folds recent episodes into long-term
+  memories, fades stale taste, and dreams a next build.
+- **Export/import:** ⬇️ Export brain saves one JSON file; ⬆️ Import wakes it up
+  in another copy/project with memories intact. Reset keeps seed memories.
+- **Multiplayer:** host brain syncs taste/memories to the Quest guest, and the
+  guest's builds/ratings teach the host brain too. No key ever involved.
+- Mode **🧠 Brain Fragment** in the 🧠 panel = creative builds run on
+  brain + built-in architect only: no API key, no local model, no cloud.
+
+Honest limit: it is **not book-smart like an LLM** — no chat, no world
+knowledge. It learns *you, in this game*, and gets measurably better at that.
+The optional Ollama/API architect (below) still exists for book-smart design,
+and now receives the brain's memories/taste in its prompt.
+
 ## ⚙️ Graphics + 🔑 host-shared AI (v1.7.0)
 **Graphics:** tap **⚙️ Graphics** — presets 🥔 Potato / Low / Medium / High / ✨ Ultra,
 resolution scale, shadow quality/off, FOV, fog/view distance, texture quality,
@@ -89,7 +123,7 @@ Host can turn off sharing with the 👑 share checkbox.
 
 Guest choices (🧠 AI brain): 👑 Host's AI (default, free for guest) · 🔑 My API key
 (any OpenAI-compatible base URL + model, stored only on that device) · 💻 My local
-Ollama · 🆓 Free cloud · 🧱 Built-in architect (offline).
+Ollama · 🆓 Free cloud · 🧠 Brain Fragment (no key, learns in-game) · 🧱 Built-in architect (offline).
 
 **Free options, honestly:**
 - **OpenRouter free:** tap 🆓 OpenRouter free preset, get a free key at
@@ -116,12 +150,8 @@ Exact edits (remove/paint/resize/undo) stay instant and local. If Ollama is off 
 plan fails, the built-in architect builds instead and says so — never fake scatter.
 Quest friend's build requests run on **David's PC brain** too, in front of the friend.
 
-**Learning (gets better over time):** after a build, rate it 👍/👎 (🧠 panel or type
-👍/👎 in chat) or correct it: `too small` · `too big` · `more detail` · `less detail` ·
-`I like purple`. The AI remembers build size, detail level, favourite colour, liked
-build kinds and notes **on David's PC**, applies them to future builds (corrections
-rebuild the last build your way), syncs the style to the friend's session, and can
-report back: ask `what have you learned`. **🧹 Reset memory** in the 🧠 panel wipes it.
+**Learning** is the Brain Fragment above (v1.8.0): rate builds 👍/👎, correct it
+(`too small`, `more detail`, `I like purple`), ask `what have you learned`.
 
 ## 🎙️ Voice chat (real, peer-to-peer)
 - Mic is **off by default**. Nothing uses your mic until you tap **🎙️ Enable mic** and allow permission.
@@ -155,6 +185,8 @@ two-client WebRTC couldn't be loopback-tested inside Muse's sandbox.
   `cd app && node server.js`, then PC `http://localhost:8377`, Quest `https://<PC-IP>:8443`.
   Rebuild APK: JDK 17 + Android SDK 34, `cd quest-apk-src && ./build-apk.sh`
 - `app/` — source (server.js host, game.js Three.js + WebXR, main.js Electron)
+- `brain-fragment.js` + `BRAIN-FRAGMENT.md` — portable learning brain, copy into any project
+- `tools/embed-brain.js` — embeds the fragment into game.js for live-patch delivery
 - `preview.png` — screenshot from headless test
 
 ## 🔧 Troubleshooting
@@ -164,6 +196,13 @@ two-client WebRTC couldn't be loopback-tested inside Muse's sandbox.
 - Port busy → close other copy of the game.
 
 ## ✅ Verified / ⚠️ untested
+v1.8.0 Brain Fragment verified headlessly (real Chromium + server): seeded memories
+from project files/templates; castle 👎 -> affinity -0.36/avoided, house 👍 -> +0.45/loved;
+"I like purple" + "too small" -> next house rebuilt purple-leaning at 1.25x detail 2;
+suggest/predict/surprise-me (curiosity pick) / brain sleep consolidation all ran;
+enemy tactics adapted (lvl 1, flank + jump prediction after escapes/dodges);
+export -> reset -> import restored builds/memories; reload persistence proven
+(sessions 2, builds/memories intact). No console errors.
 Verified headlessly: server join ×2 players, shared object sync, HTTPS world fetch, SSE events,
 page renders 3D world + UI in Chromium (preview.png), Windows PE32+ exe packaged,
 voice signaling relay (offer/answer/ICE delivered only to the right player, muted players can't

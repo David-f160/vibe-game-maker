@@ -1,22 +1,22 @@
 {
-  "version": "1.7.0",
-  "notes": "v1.7.0 graphics settings + host-shared AI key / own key / Ollama / free cloud",
-  "publishedAt": "2026-12-24T09:25:56.361Z",
+  "version": "1.8.0",
+  "notes": "v1.8.0 Brain Fragment: learning brain growing inside the game, no API key/local model needed",
+  "publishedAt": "2026-12-25T02:46:45.866Z",
   "files": {
     "game.js": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/game.js",
-      "sha256": "8b1d1e20a0e7e0faa484c2362dd3988f0d836c5cf56ad33c4ec55fc31675f734",
-      "bytes": 128004
+      "sha256": "d44a48d114b610c3afb2f0caf580164a14a2f98276afa24f8aebc123108adf9b",
+      "bytes": 157367
     },
     "index.html": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/index.html",
-      "sha256": "1a0631d24c31ca2f65fbe559d3013ab54753758c2d0820949224b81e3d3d67a4",
-      "bytes": 102513
+      "sha256": "8b3559f7292056d1154f85230fa72b45256343dbed6ca1a3e271ef0ad390784f",
+      "bytes": 103400
     },
     "version.json": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/version.json",
-      "sha256": "4bac7fb7cc49ce55f4960c46f4e4faa4f2b732f204cee3449c72336379657261",
-      "bytes": 198
+      "sha256": "053da3a909d3e72eac2b84ee9099327fe21ea3a1010a0ea0483bf4f092ff1773",
+      "bytes": 270
     }
   }
 }
