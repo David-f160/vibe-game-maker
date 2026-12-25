@@ -1,22 +1,22 @@
 {
-  "version": "1.8.0",
-  "notes": "v1.8.0 Brain Fragment: learning brain growing inside the game, no API key/local model needed",
-  "publishedAt": "2026-12-25T02:46:45.866Z",
+  "version": "1.9.0",
+  "notes": "v1.9.0 Brain Picture: export/import/scan your grown brain as a picture or QR card, no API key/local model",
+  "publishedAt": "2026-12-25T03:09:28.271Z",
   "files": {
     "game.js": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/game.js",
-      "sha256": "d44a48d114b610c3afb2f0caf580164a14a2f98276afa24f8aebc123108adf9b",
-      "bytes": 157367
+      "sha256": "ebf778420fb02fd2eaa3280a717df70c418b4a497bfc9d762a30269025c69581",
+      "bytes": 282873
     },
     "index.html": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/index.html",
-      "sha256": "8b3559f7292056d1154f85230fa72b45256343dbed6ca1a3e271ef0ad390784f",
-      "bytes": 103400
+      "sha256": "3443203f049fde819faf239f24800ad8a9d607245ee553dfbe735301ce7fbb98",
+      "bytes": 105136
     },
     "version.json": {
       "url": "https://raw.githubusercontent.com/David-f160/vibe-game-maker/main/patch/version.json",
-      "sha256": "053da3a909d3e72eac2b84ee9099327fe21ea3a1010a0ea0483bf4f092ff1773",
-      "bytes": 270
+      "sha256": "8478b72db0ef657f592ed78b6b95ad4cb3bc923c46258ccf943e96f865ed5daa",
+      "bytes": 260
     }
   }
 }

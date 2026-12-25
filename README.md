@@ -4,12 +4,12 @@ Make a game together: prompt a world, place shapes (not just blocks), collect ge
 David hosts on PC (.exe). Friend joins from Quest 1/2 — **APK app or Quest Browser** — **from anywhere (Arizona!) with a short room code. No IP address, no port forwarding.**
 Not AAA — a real, playable vibe-coding sandbox you two share live.
 
-## ▶️ David (PC) — v1.8.0 (🧠 Brain Fragment: a learning brain growing inside the game)
+## ▶️ David (PC) — v1.9.0 (🖼️🧠 Brain Picture: your brain as a picture/QR)
 **Replace the old build:** close the game, **delete the old `Vibe Game Maker-win32-x64` folder**
 (in Downloads — yes, delete it, incl. its `vibe-live` folder; nothing important is in there),
-then unzip the new `Vibe-Game-Maker-PC-v1.8.0.zip` fresh. Do NOT extract over the old folder.
-(Or just keep playing — v1.8.0 also arrives as a live patch; close + reopen the exe after it lands.)
-Join card must show a big green **v1.8.0** badge. Host button now reacts instantly;
+then unzip the new `Vibe-Game-Maker-PC-v1.9.0.zip` fresh. Do NOT extract over the old folder.
+(Or just keep playing — v1.9.0 also arrives as a live patch; close + reopen the exe after it lands.)
+Join card must show a big green **v1.9.0** badge. Host button now reacts instantly;
 status line shows room code + signaling state (connecting/online/failed — solo/LAN works regardless).
 1. Unzip anywhere.
 2. Open the folder, double-click **`Vibe Game Maker.exe`**.
@@ -107,6 +107,27 @@ Honest limit: it is **not book-smart like an LLM** — no chat, no world
 knowledge. It learns *you, in this game*, and gets measurably better at that.
 The optional Ollama/API architect (below) still exists for book-smart design,
 and now receives the brain's memories/taste in its prompt.
+
+## 🖼️🧠 Brain Picture / QR (v1.9.0) — put your brain in a picture
+Tap **🧠 AI brain** → **🖼️ Export brain picture**: you get a shareable PNG
+card (monolith + amber brain + Feer) with your **full brain + engine hidden
+inside the picture file** and a **QR code** on the card carrying its compact
+grown core. Send the picture to a friend: **📷 Import brain picture** wakes
+your brain up in their copy (memories, taste, skills), or they **📸 Scan
+brain QR** off your screen (camera where supported). No API key, no local
+model — the brain travels as a picture.
+
+Honest sizes: a QR maxes out ~2,953 bytes, so the 22 KB engine can never
+fit in one QR — the QR carries the core (taste/memories/skills, usually
+300–700 chars, multi-QR if huge) and the PNG file carries everything.
+Screenshots strip the hidden full brain but the QR still works. Pictures
+are data, never auto-run code: import validates, shows placement, asks
+first. Only import from people you trust; importing replaces your current
+brain (export yours first).
+
+Any project, not just this game: `node brain-picture.js install card.png
+./my-project` places `brain-fragment.js`, `brain.json`, `brain-snippet.html`
+and `BRAIN-README.md` into the folder (see `BRAIN-FRAGMENT.md`).
 
 ## ⚙️ Graphics + 🔑 host-shared AI (v1.7.0)
 **Graphics:** tap **⚙️ Graphics** — presets 🥔 Potato / Low / Medium / High / ✨ Ultra,

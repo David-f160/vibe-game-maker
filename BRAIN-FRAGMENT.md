@@ -90,3 +90,44 @@ State persists automatically (localStorage in browser; pass
 live-patch channel delivers it to installed exes; the standalone file ships in
 the source zip and repo root. Edit the standalone file, run
 `node tools/embed-brain.js`, publish the patch.
+
+## 🖼️🧠 Brain Picture / QR (v1.9.0) — carry the brain as a picture
+
+David's next idea: put your own brain fragment into a **picture or QR code**,
+drop it into a project/game, and it places its brain fragments into the
+files and works as the brain engine. Built as two honest carriers:
+
+- **PNG picture = full brain.** A shareable card (monolith, amber brain,
+  Feer, QR) with the full payload hidden in PNG metadata: engine source
+  (`brain-fragment.js`) + grown brain state + seed memories + config +
+  hashes. Survives file copies; screenshots/social recompression strip
+  metadata — that's what the QR is for.
+- **QR = compact grown core.** A QR holds at most ~2,953 bytes, so the
+  22 KB engine can *never* fit in one QR. The QR carries the core instead:
+  name, prefs, taste affinities, skills, top memories — deflated + base45,
+  typically 300–700 chars, one QR (multi-QR `BF1:id:i/n:…` sequence if a
+  huge brain overflows). It wakes up inside any project that already has
+  the engine, and works from a screenshot or printed sticker.
+
+In Vibe Game Maker (🧠 AI brain panel): **🖼️ Export brain picture**,
+**📷 Import brain picture**, **📸 Scan brain QR** (camera where
+`BarcodeDetector` is supported; otherwise import the PNG file).
+
+Standalone, any project (`brain-picture.js` + `qrcode-vendor.js`):
+
+```sh
+node brain-picture.js make brain.json card.png        # picture + QR card
+node brain-picture.js inspect card.png                # validate + hashes
+node brain-picture.js install card.png ./my-project   # place the files:
+#   brain-fragment.js  brain.json  brain-snippet.html  BRAIN-README.md
+node brain-picture.js core brain.json                 # QR text + sizes
+```
+
+**Safety:** a picture is data, never auto-run code. Importers validate and
+clamp everything, check checksums, show where the brain will be placed, and
+ask for consent; memories/taste activate inside the already-trusted
+built-in engine. The CLI only writes engine code to disk when its hash
+matches the trusted local engine, or with explicit `--yes` for unknown
+code (red-flag scan shown). Only import brain pictures from people you
+trust. Exporting replaces nothing; importing replaces the current brain
+(export yours first if you want to keep it).

@@ -33,7 +33,7 @@ button{cursor:pointer}button:hover{background:#2a3370}button.on{background:#ff9f
 </style></head><body>
 <div id="app"></div>
 <div id="join"><div class="card">
-<h1>🎮 Vibe Game Maker</h1><div id="joinver" style="display:inline-block;background:#1dd1a1;color:#111;font-weight:900;font-size:20px;padding:4px 16px;border-radius:999px;margin:4px 0">v1.8.0</div>
+<h1>🎮 Vibe Game Maker</h1><div id="joinver" style="display:inline-block;background:#1dd1a1;color:#111;font-weight:900;font-size:20px;padding:4px 16px;border-radius:999px;margin:4px 0">v1.9.0</div>
 <p>Make a game together. Prompt a world, place shapes, collect gems.<br>
 PC: WASD + drag mouse. Quest: tap <b>Enter VR</b>.</p>
 <input id="name" placeholder="Your name" maxlength="24">
@@ -43,7 +43,7 @@ PC: WASD + drag mouse. Quest: tap <b>Enter VR</b>.</p>
 <p class="small" id="joinnote"></p>
 </div></div>
 <div class="panel" id="top">
-<b>🎮 Vibe</b><span id="ver" style="background:#1dd1a1;color:#111;font-weight:900;font-size:17px;padding:3px 12px;border-radius:999px" title="Game version">v1.8.0</span>
+<b>🎮 Vibe</b><span id="ver" style="background:#1dd1a1;color:#111;font-weight:900;font-size:17px;padding:3px 12px;border-radius:999px" title="Game version">v1.9.0</span>
 <input id="prompt" placeholder='Tell AI: "build a red house" / "spawn 5 enemies" / "parkour course"'>
 <button id="make">✨ Make it</button>
 <select id="template"><option value="">Templates…</option><option>candy</option><option>space</option><option>lava</option><option>forest</option><option>ocean</option><option>castle</option></select>
@@ -96,6 +96,13 @@ PC: WASD + drag mouse. Quest: tap <b>Enter VR</b>.</p>
 <button id="brainexport">⬇️ Export brain</button>
 <button id="brainimport">⬆️ Import brain</button>
 <input type="file" id="brainimportfile" accept=".json,application/json" style="display:none"></div>
+<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+<button id="brainpicExport" title="Download a shareable picture card with the full brain + engine hidden inside it, plus a QR of its grown core">🖼️ Export brain picture</button>
+<button id="brainpicImport" title="Import a brain picture PNG (full brain) — validated, asks first, picture code never runs">📷 Import brain picture</button>
+<button id="brainqrScan" title="Scan a brain QR core with the camera (where supported)">📸 Scan brain QR</button>
+<input type="file" id="brainpicfile" accept="image/png,.png" style="display:none"></div>
+<div id="brainpicstatus" class="small" style="margin-top:6px"></div>
+<p class="small">🖼️ <b>Brain Picture:</b> your grown brain as a picture — full engine + memories hidden in the PNG file, QR on the card carries its compact core (works even from a screenshot). Import someone's picture and their brain wakes up in this game. Pictures are data, never auto-run code; import only from people you trust.</p>
 <p class="small">The 🧠 Brain Fragment was seeded from this game's files/templates and grows from everything: builds, 👍/👎, "too small", hand-placed shapes, deletions, gems, enemy encounters. Say "surprise me" and it picks; "brain sleep" consolidates memories. Export it and drop it into another copy — it wakes up remembering. Friend on Quest shares this brain. Honest limit: it learns taste/habits, it is not a chatbot LLM.</p>
 </div>
 <div class="panel" id="gfx" style="display:none;top:118px;left:10px;width:min(340px,92vw);z-index:9;line-height:1.6;font-size:14px;max-height:78vh;overflow:auto">
@@ -182,4 +189,12 @@ window.addEventListener('error',function(e){ window.__vibeBootError=String(e.mes
 
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <script type="module" src="./game.js"></script>
+<div id="brainqrmodal" style="position:fixed;inset:0;background:rgba(5,8,20,.88);display:none;align-items:center;justify-content:center;z-index:40">
+<div class="card" style="background:#141a38;border:1px solid #ffffff33;border-radius:20px;padding:20px;width:min(480px,94vw);text-align:center">
+<h2 style="margin:0 0 6px">📸 Scan brain QR</h2>
+<p class="small" id="brainqrnote">Point the camera at a Brain Fragment QR card. Multi-QR brains: scan each part.</p>
+<video id="brainqrvideo" playsinline muted style="width:100%;border-radius:14px;background:#000"></video>
+<div style="display:flex;gap:8px;margin-top:10px">
+<button id="brainqrcancel" style="flex:1;padding:11px">Cancel</button></div>
+</div></div>
 </body></html>

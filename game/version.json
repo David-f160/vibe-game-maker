@@ -1,1 +1,4 @@
-{"version": "1.8.0", "notes": "Brain Fragment: a learning brain growing inside the game (seeded from project files/templates, learns taste/skills/prediction/curiosity/enemy tactics, sleep consolidation, export/import brain file) \u2014 no API key or local model needed"}
+{
+ "version": "1.9.0",
+ "notes": "Brain Picture: export your grown brain as a shareable PNG card (full engine+memories in picture metadata, QR core on the card), import/scan someone's brain picture into the game with consent \u2014 no API key or local model"
+}
